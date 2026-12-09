@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity() {
     private var credentialsApplied = false
     private var loginMethod: String? = null
     private var titleBarVisible = true
-    private var titleBarNormalHeight = dp(56)
+    private var titleBarNormalHeight = 0
     private var titleBarSystemTop = 0
 
     companion object {
@@ -87,7 +87,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.3"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.4"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -322,7 +322,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.3\nhttps://rjsi.fr"
+                    "Version 1.25.4\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -382,7 +382,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.3") > 0) {
+                    if (compareVersions(latest, "1.25.4") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
