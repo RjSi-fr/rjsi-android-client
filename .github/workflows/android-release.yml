@@ -38,6 +38,14 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" "$apk_name" --clobber
             gh release edit "$GITHUB_REF_NAME" \
               --title "RjSi Client ${release_name}"
+            gh api "repos/$GITHUB_REPOSITORY/releases" \
+              --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .assets[].id" |
+              while read -r asset_id; do
+                asset_name="$(gh api "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" --jq '.name')"
+                if [ "$asset_name" != "$apk_name" ]; then
+                  gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+                fi
+              done
           else
             gh release create "$GITHUB_REF_NAME" "$apk_name" \
               --title "RjSi Client ${release_name}" \
