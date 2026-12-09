@@ -25,6 +25,9 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import fr.rjsi.androidclient.databinding.ActivityMainBinding
@@ -46,6 +49,18 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = ContextCompat.getColor(this, R.color.rjsi_navy)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val titleBarLayout = binding.titleBar.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+            titleBarLayout.height = dp(56) + systemBars.top
+            binding.titleBar.layoutParams = titleBarLayout
+            binding.titleBar.setPadding(dp(10), systemBars.top, dp(4), 0)
+            binding.root.setPadding(0, 0, 0, systemBars.bottom)
+            insets
+        }
         store = CredentialsStore(this)
         loginMethod = store.loginMethod
 
@@ -287,7 +302,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.0\nhttps://rjsi.fr"
+                    "Version 1.25.1\nhttps://rjsi.fr"
             )
             .setPositiveButton(R.string.close, null)
             .show()
