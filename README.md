@@ -25,4 +25,5 @@ L'APK de développement est produit dans
 ## Release
 
 Une release est créée automatiquement lorsqu'un tag `v*` est poussé. Le workflow
-GitHub Actions construit `app-release-unsigned.apk` et l'attache à la release.
+GitHub Actions construit une APK de développement signée avec la clé Android
+debug puis la publie sous le nom `RjSi-Client-<version>.apk`.

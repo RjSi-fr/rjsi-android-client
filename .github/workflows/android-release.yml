@@ -23,15 +23,23 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      - name: Build APK
-        run: ./gradlew assembleRelease
+      - name: Build installable APK
+        run: ./gradlew assembleDebug
 
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          apk="app/build/outputs/apk/release/app-release-unsigned.apk"
+          source_apk="app/build/outputs/apk/debug/app-debug.apk"
           release_name="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" "$apk" \
-            --title "RjSi Android ${release_name}" \
-            --generate-notes
+          apk_name="RjSi-Client-${release_name}.apk"
+          cp "$source_apk" "$apk_name"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$apk_name" --clobber
+            gh release edit "$GITHUB_REF_NAME" \
+              --title "RjSi Client ${release_name}"
+          else
+            gh release create "$GITHUB_REF_NAME" "$apk_name" \
+              --title "RjSi Client ${release_name}" \
+              --generate-notes
+          fi
