@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.RjSi" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:statusBarColor">@color/rjsi_navy</item>
+        <item name="android:navigationBarColor">@color/rjsi_navy</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="colorPrimary">@color/rjsi_blue</item>
+        <item name="colorSurface">@color/rjsi_panel</item>
+        <item name="android:windowBackground">@color/rjsi_navy</item>
+    </style>
+    <style name="RjSiDialog" parent="Theme.Material3.Dark.Dialog">
+        <item name="android:windowBackground">@drawable/dialog_background</item>
+        <item name="android:windowMinWidthMajor">88%</item>
+        <item name="android:windowMinWidthMinor">88%</item>
+        <item name="colorPrimary">@color/rjsi_blue</item>
+    </style>
+</resources>

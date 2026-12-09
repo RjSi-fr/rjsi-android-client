@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="rjsi_navy">#111827</color>
+    <color name="rjsi_panel">#1B2A4E</color>
+    <color name="rjsi_field">#26365E</color>
+    <color name="rjsi_field_border">#405279</color>
+    <color name="rjsi_blue">#4D63FF</color>
+    <color name="rjsi_text">#F9FAFB</color>
+    <color name="rjsi_muted">#B7C2D8</color>
+</resources>

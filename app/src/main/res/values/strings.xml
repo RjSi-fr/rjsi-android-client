@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RjSi</string>
+    <string name="home">Accueil</string>
+    <string name="settings">Réglages</string>
+    <string name="about">À propos</string>
+    <string name="username">Identifiant ou e-mail</string>
+    <string name="password">Mot de passe</string>
+    <string name="auto_login">Se connecter automatiquement</string>
+    <string name="save">Enregistrer</string>
+    <string name="reset">Réinitialiser</string>
+    <string name="cancel">Annuler</string>
+    <string name="close">Fermer</string>
+    <string name="language">Langue de l\'interface</string>
+    <string name="navigation_blocked">Navigation bloquée</string>
+    <string name="external_domain">Ce domaine n\'est pas autorisé.</string>
+</resources>

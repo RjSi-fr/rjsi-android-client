@@ -1,0 +1,339 @@
+package fr.rjsi.androidclient
+
+import android.annotation.SuppressLint
+import android.app.Dialog
+import android.content.Context
+import android.graphics.Color
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import fr.rjsi.androidclient.databinding.ActivityMainBinding
+import org.json.JSONObject
+import java.net.URI
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var store: CredentialsStore
+    private var credentialsApplied = false
+    private var loginMethod: String? = null
+
+    companion object {
+        private const val SITE_URL = "https://rjsi.fr/"
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        store = CredentialsStore(this)
+        loginMethod = store.loginMethod
+
+        with(binding.webView.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mediaPlaybackRequiresUserGesture = false
+            builtInZoomControls = true
+            displayZoomControls = false
+            userAgentString = "$userAgentString RjSiAndroid/1.25"
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        binding.webView.isVerticalScrollBarEnabled = true
+
+        binding.webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, newProgress: Int) {
+                binding.progressBar.progress = newProgress
+                binding.progressBar.visibility =
+                    if (newProgress in 1 until 100) View.VISIBLE else View.GONE
+            }
+        }
+        binding.webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val uri = request.url
+                val host = uri.host?.lowercase() ?: ""
+                if (!isAllowedHost(host)) {
+                    AlertDialog.Builder(this@MainActivity, R.style.RjSiDialog)
+                        .setTitle(getString(R.string.navigation_blocked))
+                        .setMessage("Le domaine \"$host\" n'est pas autorisé.")
+                        .setPositiveButton(R.string.close, null)
+                        .show()
+                    return true
+                }
+                return false
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                val host = URI(url).host?.lowercase() ?: ""
+                when {
+                    host.contains("accounts.google.com") || host.endsWith(".google.com") ->
+                        rememberProvider("google")
+                    host.contains("login.microsoftonline.com") || host == "login.live.com" ->
+                        rememberProvider("microsoft")
+                }
+
+                if (host == "rjsi.fr" || host.endsWith(".rjsi.fr")) {
+                    val provider = loginMethod
+                    if (provider != null) {
+                        val text = if (provider == "google") "google" else "microsoft"
+                        view.evaluateJavascript(
+                            """
+                            (() => {
+                              const items=[...document.querySelectorAll('button,a,[role=button]')];
+                              const item=items.find(el => (el.textContent || '').toLowerCase().includes('$text'));
+                              if(item) item.click();
+                            })();
+                            """.trimIndent(),
+                            null
+                        )
+                        loginMethod = null
+                        store.loginMethod = null
+                        return
+                    }
+                    if (!credentialsApplied) applyCredentials(view)
+                }
+            }
+        }
+
+        binding.homeButton.setOnClickListener {
+            credentialsApplied = false
+            binding.webView.loadUrl(SITE_URL)
+        }
+        binding.settingsButton.setOnClickListener { showSettings() }
+        binding.aboutButton.setOnClickListener { showAbout() }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (binding.webView.canGoBack()) binding.webView.goBack()
+                else moveTaskToBack(true)
+            }
+        })
+
+        binding.webView.loadUrl(SITE_URL)
+    }
+
+    private fun isAllowedHost(host: String): Boolean {
+        if (host == "rjsi.fr" || host.endsWith(".rjsi.fr")) return true
+        if (host in setOf(
+                "accounts.google.com",
+                "login.microsoftonline.com",
+                "login.live.com"
+            )
+        ) return true
+        return host.endsWith(".google.com") || host.endsWith(".microsoft.com")
+    }
+
+    private fun rememberProvider(provider: String) {
+        loginMethod = provider
+        store.loginMethod = provider
+    }
+
+    private fun applyCredentials(view: WebView) {
+        val credentials = store.credentials ?: return
+        val username = JSONObject.quote(credentials.username)
+        val password = JSONObject.quote(credentials.password)
+        val autoLogin = credentials.autoLogin
+        val script = """
+            (() => {
+              const username = $username;
+              const password = $password;
+              const candidates = [
+                'input[type=email]', 'input[name*=email i]', 'input[name*=user i]',
+                'input[name*=login i]', 'input[autocomplete=username]',
+                'input[placeholder*=email i]', 'input[placeholder*=utilisateur i]'
+              ];
+              let user = null;
+              for (const selector of candidates) {
+                user = document.querySelector(selector);
+                if (user) break;
+              }
+              const pass = document.querySelector(
+                'input[type=password], input[name*=pass i], input[autocomplete=current-password]'
+              );
+              if (user) {
+                user.value = username;
+                user.dispatchEvent(new Event('input', {bubbles:true}));
+                user.dispatchEvent(new Event('change', {bubbles:true}));
+              }
+              if (pass) {
+                pass.value = password;
+                pass.dispatchEvent(new Event('input', {bubbles:true}));
+                pass.dispatchEvent(new Event('change', {bubbles:true}));
+              }
+              if ($autoLogin && user && pass) {
+                setTimeout(() => {
+                  const form = pass.closest('form');
+                  if (form) {
+                    const submit = form.querySelector('button[type=submit], input[type=submit], button');
+                    if (submit) submit.click();
+                    else form.requestSubmit();
+                  }
+                }, 500);
+              }
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(script, null)
+        credentialsApplied = true
+    }
+
+    private fun showSettings() {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(20), dp(24), dp(8))
+        }
+        val username = EditText(this).apply {
+            hint = getString(R.string.username)
+            setTextColor(ContextCompat.getColor(context, R.color.rjsi_text))
+            setHintTextColor(ContextCompat.getColor(context, R.color.rjsi_muted))
+        }
+        val password = EditText(this).apply {
+            hint = getString(R.string.password)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(ContextCompat.getColor(context, R.color.rjsi_text))
+            setHintTextColor(ContextCompat.getColor(context, R.color.rjsi_muted))
+        }
+        val autoLogin = CheckBox(this).apply {
+            text = getString(R.string.auto_login)
+            isChecked = true
+            setTextColor(ContextCompat.getColor(context, R.color.rjsi_muted))
+        }
+        val spinner = Spinner(this)
+        val languages = arrayOf("Français", "English")
+        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, languages)
+        val title = TextView(this).apply {
+            text = getString(R.string.settings)
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, dp(12))
+        }
+        val languageLabel = TextView(this).apply {
+            text = getString(R.string.language)
+            setTextColor(ContextCompat.getColor(context, R.color.rjsi_muted))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        container.addView(title)
+        container.addView(languageLabel)
+        container.addView(spinner)
+        container.addView(username)
+        container.addView(password)
+        container.addView(autoLogin)
+
+        store.credentials?.let {
+            username.setText(it.username)
+            password.setText(it.password)
+            autoLogin.isChecked = it.autoLogin
+        }
+
+        AlertDialog.Builder(this, R.style.RjSiDialog)
+            .setView(container)
+            .setPositiveButton(R.string.save) { _, _ ->
+                val user = username.text.toString().trim()
+                val pass = password.text.toString()
+                if (user.isEmpty() || pass.isEmpty()) {
+                    Toast.makeText(this, "Renseignez l'identifiant et le mot de passe.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                store.credentials = Credentials(user, pass, autoLogin.isChecked)
+                credentialsApplied = false
+                Toast.makeText(this, "Identifiants enregistrés.", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton(R.string.reset) { _, _ -> confirmReset() }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun confirmReset() {
+        AlertDialog.Builder(this, R.style.RjSiDialog)
+            .setTitle(getString(R.string.reset))
+            .setMessage("Effacer les identifiants, la méthode mémorisée et les cookies du site ?")
+            .setPositiveButton(R.string.reset) { _, _ ->
+                store.clear()
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
+                credentialsApplied = false
+                binding.webView.loadUrl(SITE_URL)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showAbout() {
+        AlertDialog.Builder(this, R.style.RjSiDialog)
+            .setTitle(getString(R.string.about))
+            .setMessage(
+                "Application mobile dédiée à l'application web RjSi.\n\n" +
+                    "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
+                    "et protège les identifiants dans le stockage chiffré Android.\n\n" +
+                    "Version 1.25.0\nhttps://rjsi.fr"
+            )
+            .setPositiveButton(R.string.close, null)
+            .show()
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+}
+
+data class Credentials(
+    val username: String,
+    val password: String,
+    val autoLogin: Boolean
+)
+
+class CredentialsStore(context: Context) {
+    private val prefs = EncryptedSharedPreferences.create(
+        context,
+        "rjsi_secure_prefs",
+        MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build(),
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
+
+    var credentials: Credentials?
+        get() {
+            val username = prefs.getString("username", null) ?: return null
+            val password = prefs.getString("password", null) ?: return null
+            val autoLogin = prefs.getBoolean("auto_login", true)
+            return Credentials(username, password, autoLogin)
+        }
+        set(value) {
+            prefs.edit()
+                .putString("username", value?.username)
+                .putString("password", value?.password)
+                .putBoolean("auto_login", value?.autoLogin ?: true)
+                .apply()
+        }
+
+    var loginMethod: String?
+        get() = prefs.getString("login_method", null)
+        set(value) = prefs.edit().putString("login_method", value).apply()
+
+    fun clear() {
+        prefs.edit().clear().apply()
+    }
+}
