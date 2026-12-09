@@ -3,7 +3,9 @@ package fr.rjsi.androidclient
 import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -21,6 +23,8 @@ import android.widget.ProgressBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -32,6 +36,10 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import fr.rjsi.androidclient.databinding.ActivityMainBinding
 import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URI
 
 class MainActivity : AppCompatActivity() {
@@ -39,6 +47,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var store: CredentialsStore
     private var credentialsApplied = false
     private var loginMethod: String? = null
+    private var titleBarVisible = true
+    private var titleBarNormalHeight = dp(56)
+    private var titleBarSystemTop = 0
 
     companion object {
         private const val SITE_URL = "https://rjsi.fr/"
@@ -55,7 +66,9 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val titleBarLayout = binding.titleBar.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-            titleBarLayout.height = dp(56) + systemBars.top
+            titleBarNormalHeight = dp(56) + systemBars.top
+            titleBarSystemTop = systemBars.top
+            titleBarLayout.height = titleBarNormalHeight
             binding.titleBar.layoutParams = titleBarLayout
             binding.titleBar.setPadding(dp(10), systemBars.top, dp(4), 0)
             binding.root.setPadding(0, 0, 0, systemBars.bottom)
@@ -73,7 +86,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.2"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -137,7 +150,13 @@ class MainActivity : AppCompatActivity() {
             binding.webView.loadUrl(SITE_URL)
         }
         binding.settingsButton.setOnClickListener { showSettings() }
+        binding.cacheButton.setOnClickListener { confirmClearCache() }
         binding.aboutButton.setOnClickListener { showAbout() }
+
+        binding.webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            if (scrollY > oldScrollY + 8) hideTitleBar()
+            else if (scrollY < oldScrollY - 8) showTitleBar()
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -302,10 +321,96 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.1\nhttps://rjsi.fr"
+                    "Version 1.25.2\nhttps://rjsi.fr"
             )
+            .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
             .show()
+    }
+
+    private fun hideTitleBar() {
+        if (!titleBarVisible) return
+        titleBarVisible = false
+        val layout = binding.titleBar.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+        layout.height = titleBarSystemTop
+        binding.titleBar.layoutParams = layout
+    }
+
+    private fun showTitleBar() {
+        if (titleBarVisible) return
+        titleBarVisible = true
+        val layout = binding.titleBar.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+        layout.height = titleBarNormalHeight
+        binding.titleBar.layoutParams = layout
+    }
+
+    private fun confirmClearCache() {
+        AlertDialog.Builder(this, R.style.RjSiDialog)
+            .setTitle(getString(R.string.clear_cache))
+            .setMessage("Vider le cache du navigateur et recharger la page RjSi ?")
+            .setPositiveButton(getString(R.string.clear_cache)) { _, _ ->
+                binding.webView.clearCache(true)
+                binding.webView.clearFormData()
+                binding.webView.clearHistory()
+                binding.webView.loadUrl(SITE_URL)
+                credentialsApplied = false
+                showTitleBar()
+                Toast.makeText(this, "Cache vidé.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun checkForUpdate() {
+        Toast.makeText(this, "Vérification...", Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val connection = URL(
+                    "https://api.github.com/repos/RjSi-fr/rjsi-android-client/releases/latest"
+                ).openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.setRequestProperty("Accept", "application/vnd.github+json")
+                connection.setRequestProperty("User-Agent", "RjSi-Android")
+                connection.connectTimeout = 10000
+                connection.readTimeout = 10000
+
+                val response = BufferedReader(InputStreamReader(connection.inputStream)).use {
+                    it.readText()
+                }
+                val release = JSONObject(response)
+                val latest = release.optString("tag_name").removePrefix("v")
+                val url = release.optString("html_url")
+                runOnUiThread {
+                    if (compareVersions(latest, "1.25.2") > 0) {
+                        AlertDialog.Builder(this, R.style.RjSiDialog)
+                            .setTitle("Mise à jour disponible")
+                            .setMessage("La version $latest est disponible.")
+                            .setPositiveButton("Voir la mise à jour") { _, _ ->
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            }
+                            .setNegativeButton(R.string.cancel, null)
+                            .show()
+                    } else {
+                        Toast.makeText(this, "Vous utilisez la dernière version.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Impossible de vérifier les mises à jour.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun compareVersions(left: String, right: String): Int {
+        val leftParts = left.split(".").map { it.toIntOrNull() ?: 0 }
+        val rightParts = right.split(".").map { it.toIntOrNull() ?: 0 }
+        val size = maxOf(leftParts.size, rightParts.size)
+        for (index in 0 until size) {
+            val difference = leftParts.getOrElse(index) { 0 } - rightParts.getOrElse(index) { 0 }
+            if (difference != 0) return difference
+        }
+        return 0
     }
 
     private fun dp(value: Int): Int =

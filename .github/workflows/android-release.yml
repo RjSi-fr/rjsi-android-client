@@ -23,6 +23,28 @@ jobs:
           java-version: "17"
           cache: gradle
 
+      - name: Restore stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: rjsi-android-debug-keystore-v1
+
+      - name: Generate Android debug signing key if needed
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair \
+              -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=RjSi,C=FR"
+          fi
+
       - name: Build installable APK
         run: ./gradlew assembleDebug
 

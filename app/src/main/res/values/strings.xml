@@ -9,6 +9,7 @@
     <string name="auto_login">Se connecter automatiquement</string>
     <string name="save">Enregistrer</string>
     <string name="reset">Réinitialiser</string>
+    <string name="clear_cache">Vider le cache</string>
     <string name="cancel">Annuler</string>
     <string name="close">Fermer</string>
     <string name="language">Langue de l\'interface</string>

@@ -55,6 +55,14 @@
             android:src="@drawable/ic_settings" />
 
         <ImageButton
+            android:id="@+id/cacheButton"
+            style="?android:borderlessButtonStyle"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/clear_cache"
+            android:src="@drawable/ic_delete" />
+
+        <ImageButton
             android:id="@+id/aboutButton"
             style="?android:borderlessButtonStyle"
             android:layout_width="48dp"
