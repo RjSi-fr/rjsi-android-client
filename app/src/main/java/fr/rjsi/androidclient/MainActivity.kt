@@ -71,8 +71,6 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.titleBar.visibility = View.GONE
-        binding.progressBar.visibility = View.GONE
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = ContextCompat.getColor(this, R.color.rjsi_navy)
@@ -105,7 +103,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.19"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.20"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -129,7 +127,9 @@ class MainActivity : AppCompatActivity() {
                     credentialsApplied = false
                     CookieManager.getInstance().removeAllCookies(null)
                     CookieManager.getInstance().flush()
-                    binding.titleBar.visibility = View.GONE
+                    binding.logoutButton.visibility = View.GONE
+                    binding.titleBar.visibility = View.VISIBLE
+                    binding.progressBar.visibility = View.VISIBLE
                     return false
                 }
                 if (isOAuthHost(host)) {
@@ -289,7 +289,7 @@ class MainActivity : AppCompatActivity() {
                     if (authenticated) View.VISIBLE else View.GONE
 
                 if (loginPage && !authenticated) {
-                    hideTitleBar()
+                    showLoginTitleBar()
                     val hasPassword = store.credentials != null
                     val hasProvider =
                         loginMethod == "google" || loginMethod == "microsoft"
@@ -302,6 +302,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 } else {
                     authPromptShown = false
+                    if (authenticated) hideTitleBar()
+                    else showLoginTitleBar()
                 }
             }
         }
@@ -316,8 +318,12 @@ class MainActivity : AppCompatActivity() {
             const passwordField = document.querySelector(
               'input[type=password], input[name*=pass i], input[autocomplete=current-password]'
             );
-            const loginText = /connexion|se connecter|s'identifier|log in|sign in/.test(text);
-            const loginPage = !!passwordField || loginText;
+            const loginForm = document.querySelector(
+              'form[action*="login" i], form[action*="auth" i], ' +
+              'form:has(input[type=password])'
+            );
+            const loginRoute = /login|auth|connexion|identification/i.test(location.pathname);
+            const loginPage = !!passwordField || !!loginForm || loginRoute;
             const logoutItems = [...document.querySelectorAll('a,button,[role=button]')];
             const logoutFound = logoutItems.some(el =>
               /(deconnexion|déconnexion|se déconnecter|log out|logout|sign out)/i.test(
@@ -651,7 +657,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.19\nhttps://rjsi.fr"
+                    "Version 1.25.20\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -694,6 +700,34 @@ class MainActivity : AppCompatActivity() {
         binding.progressBar.visibility = View.GONE
     }
 
+    private fun showLoginTitleBar() {
+        titleBarVisible = true
+        binding.titleBar.visibility = View.VISIBLE
+        binding.titleBar.translationY = 0f
+        binding.titleBar.alpha = 1f
+        binding.progressBar.visibility = View.VISIBLE
+
+        val titleLayout =
+            binding.titleBar.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+        titleLayout.height = titleBarNormalHeight
+        binding.titleBar.layoutParams = titleLayout
+
+        val constraints = androidx.constraintlayout.widget.ConstraintSet()
+        constraints.clone(binding.root)
+        constraints.connect(
+            binding.webView.id,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP,
+            binding.progressBar.id,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.BOTTOM
+        )
+        constraints.setMargin(
+            binding.webView.id,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP,
+            0
+        )
+        constraints.applyTo(binding.root)
+    }
+
     private fun confirmClearCache() {
         AlertDialog.Builder(this, R.style.RjSiDialog)
             .setTitle(getString(R.string.clear_cache))
@@ -731,7 +765,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.19") > 0) {
+                    if (compareVersions(latest, "1.25.20") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
