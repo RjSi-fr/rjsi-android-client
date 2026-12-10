@@ -25,6 +25,7 @@ import android.widget.ProgressBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import android.widget.PopupMenu
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import androidx.activity.OnBackPressedCallback
@@ -96,7 +97,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.17"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.18"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -175,9 +176,7 @@ class MainActivity : AppCompatActivity() {
             credentialsApplied = false
             binding.webView.loadUrl(SITE_URL)
         }
-        binding.settingsButton.setOnClickListener { showSettings() }
-        binding.cacheButton.setOnClickListener { confirmClearCache() }
-        binding.aboutButton.setOnClickListener { showAbout() }
+        binding.settingsButton.setOnClickListener { showGearMenu() }
         binding.logoutButton.setOnClickListener { confirmLogout() }
 
         var touchStartY = 0f
@@ -271,6 +270,7 @@ class MainActivity : AppCompatActivity() {
                     if (authenticated) View.VISIBLE else View.GONE
 
                 if (loginPage && !authenticated) {
+                    hideTitleBar()
                     val hasPassword = store.credentials != null
                     val hasProvider =
                         loginMethod == "google" || loginMethod == "microsoft"
@@ -280,12 +280,10 @@ class MainActivity : AppCompatActivity() {
                             credentialsApplied = false
                             applyCredentials(binding.webView)
                         }
-                    } else if (!authPromptShown) {
-                        authPromptShown = true
-                        showLoginChoice()
                     }
                 } else {
                     authPromptShown = false
+                    showTitleBar()
                 }
             }
         }
@@ -319,6 +317,22 @@ class MainActivity : AppCompatActivity() {
           });
         })();
     """.trimIndent()
+
+    private fun showGearMenu() {
+        val popup = PopupMenu(this, binding.settingsButton)
+        popup.menu.add(0, 1, 0, "Paramètres")
+        popup.menu.add(0, 2, 1, "À propos")
+        popup.menu.add(0, 3, 2, "Supprimer le cache")
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> showSettings()
+                2 -> showAbout()
+                3 -> confirmClearCache()
+            }
+            true
+        }
+        popup.show()
+    }
 
     private fun showLoginChoice() {
         val choices = arrayOf(
@@ -556,7 +570,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.17\nhttps://rjsi.fr"
+                    "Version 1.25.18\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -662,7 +676,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.17") > 0) {
+                    if (compareVersions(latest, "1.25.18") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
