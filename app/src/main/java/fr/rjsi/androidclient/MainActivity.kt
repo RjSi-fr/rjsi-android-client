@@ -87,7 +87,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.8"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.9"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -155,22 +155,27 @@ class MainActivity : AppCompatActivity() {
         binding.aboutButton.setOnClickListener { showAbout() }
 
         var touchStartY = 0f
+        var gestureHandled = false
         binding.webView.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
                     touchStartY = event.rawY
+                    gestureHandled = false
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     val moved = touchStartY - event.rawY
-                    if (moved > dp(48)) {
+                    if (!gestureHandled && moved > dp(48)) {
                         hideTitleBar()
-                    } else if (moved < -dp(48)) {
+                        gestureHandled = true
+                    } else if (!gestureHandled && moved < -dp(48)) {
                         showTitleBar()
+                        gestureHandled = true
                     }
                 }
                 android.view.MotionEvent.ACTION_UP,
                 android.view.MotionEvent.ACTION_CANCEL -> {
                     touchStartY = 0f
+                    gestureHandled = false
                 }
             }
             false
@@ -342,7 +347,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.8\nhttps://rjsi.fr"
+                    "Version 1.25.9\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -402,7 +407,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.8") > 0) {
+                    if (compareVersions(latest, "1.25.9") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
