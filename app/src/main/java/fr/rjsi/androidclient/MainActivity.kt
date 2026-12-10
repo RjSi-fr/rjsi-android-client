@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -52,6 +53,7 @@ class MainActivity : AppCompatActivity() {
     private var titleBarVisible = true
     private var titleBarNormalHeight = 0
     private var titleBarSystemTop = 0
+    private var authPromptShown = false
 
     companion object {
         private const val SITE_URL = "https://rjsi.fr/"
@@ -94,10 +96,11 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.16"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.17"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
+        binding.webView.addJavascriptInterface(SessionInterface(), "RjSiSession")
 
         binding.webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -137,6 +140,9 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 val host = URI(url).host?.lowercase() ?: ""
+                if (host == "rjsi.fr" || host.endsWith(".rjsi.fr")) {
+                    view.evaluateJavascript(sessionDetectionScript(), null)
+                }
                 when {
                     host.contains("accounts.google.com") || host.endsWith(".google.com") ->
                         rememberProvider("google")
@@ -146,7 +152,7 @@ class MainActivity : AppCompatActivity() {
 
                 if (host == "rjsi.fr" || host.endsWith(".rjsi.fr")) {
                     val provider = loginMethod
-                    if (provider != null) {
+                    if (provider == "google" || provider == "microsoft") {
                         val text = if (provider == "google") "google" else "microsoft"
                         view.evaluateJavascript(
                             """
@@ -158,8 +164,6 @@ class MainActivity : AppCompatActivity() {
                             """.trimIndent(),
                             null
                         )
-                        loginMethod = null
-                        store.loginMethod = null
                         return
                     }
                     if (!credentialsApplied) applyCredentials(view)
@@ -174,6 +178,7 @@ class MainActivity : AppCompatActivity() {
         binding.settingsButton.setOnClickListener { showSettings() }
         binding.cacheButton.setOnClickListener { confirmClearCache() }
         binding.aboutButton.setOnClickListener { showAbout() }
+        binding.logoutButton.setOnClickListener { confirmLogout() }
 
         var touchStartY = 0f
         var gestureHandled = false
@@ -257,6 +262,143 @@ class MainActivity : AppCompatActivity() {
             host == "login.microsoftonline.com" ||
             host == "login.live.com" ||
             host.endsWith(".microsoft.com")
+
+    inner class SessionInterface {
+        @JavascriptInterface
+        fun update(loginPage: Boolean, authenticated: Boolean) {
+            runOnUiThread {
+                binding.logoutButton.visibility =
+                    if (authenticated) View.VISIBLE else View.GONE
+
+                if (loginPage && !authenticated) {
+                    val hasPassword = store.credentials != null
+                    val hasProvider =
+                        loginMethod == "google" || loginMethod == "microsoft"
+
+                    if (hasPassword || hasProvider) {
+                        if (loginMethod == "password" || loginMethod == "email") {
+                            credentialsApplied = false
+                            applyCredentials(binding.webView)
+                        }
+                    } else if (!authPromptShown) {
+                        authPromptShown = true
+                        showLoginChoice()
+                    }
+                } else {
+                    authPromptShown = false
+                }
+            }
+        }
+    }
+
+    private fun sessionDetectionScript(): String = """
+        (() => {
+          if (window.__rjsiSessionObserver) return;
+          window.__rjsiSessionObserver = true;
+          const report = () => {
+            const text = (document.body?.innerText || '').toLowerCase();
+            const passwordField = document.querySelector(
+              'input[type=password], input[name*=pass i], input[autocomplete=current-password]'
+            );
+            const loginText = /connexion|se connecter|s'identifier|log in|sign in/.test(text);
+            const loginPage = !!passwordField || loginText;
+            const logoutItems = [...document.querySelectorAll('a,button,[role=button]')];
+            const logoutFound = logoutItems.some(el =>
+              /(deconnexion|déconnexion|se déconnecter|log out|logout|sign out)/i.test(
+                el.textContent || ''
+              )
+            );
+            RjSiSession.update(loginPage, logoutFound);
+          };
+          report();
+          new MutationObserver(() => report()).observe(document.documentElement, {
+            subtree:true,
+            childList:true,
+            attributes:true,
+            characterData:true
+          });
+        })();
+    """.trimIndent()
+
+    private fun showLoginChoice() {
+        val choices = arrayOf(
+            "Identifiant / mot de passe",
+            "Compte Google",
+            "Compte Microsoft"
+        )
+        AlertDialog.Builder(this, R.style.RjSiDialog)
+            .setTitle("Se connecter")
+            .setItems(choices) { _, selected ->
+                when (selected) {
+                    0 -> showSettings()
+                    1 -> {
+                        rememberProvider("google")
+                        binding.webView.evaluateJavascript(
+                            """
+                            (() => {
+                              const items=[...document.querySelectorAll('button,a,[role=button]')];
+                              const item=items.find(el =>
+                                (el.textContent || '').toLowerCase().includes('google')
+                              );
+                              if(item) item.click();
+                            })();
+                            """.trimIndent(),
+                            null
+                        )
+                    }
+                    2 -> {
+                        rememberProvider("microsoft")
+                        binding.webView.evaluateJavascript(
+                            """
+                            (() => {
+                              const items=[...document.querySelectorAll('button,a,[role=button]')];
+                              const item=items.find(el =>
+                                (el.textContent || '').toLowerCase().includes('microsoft')
+                              );
+                              if(item) item.click();
+                            })();
+                            """.trimIndent(),
+                            null
+                        )
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun confirmLogout() {
+        AlertDialog.Builder(this, R.style.RjSiDialog)
+            .setTitle(getString(R.string.logout))
+            .setMessage("Se déconnecter du site RjSi ?")
+            .setPositiveButton(getString(R.string.logout)) { _, _ ->
+                binding.webView.evaluateJavascript(
+                    """
+                    (() => {
+                      const items=[...document.querySelectorAll('a,button,[role=button]')];
+                      const item=items.find(el =>
+                        /(deconnexion|déconnexion|se déconnecter|log out|logout|sign out)/i.test(
+                          el.textContent || ''
+                        )
+                      );
+                      if(item) item.click();
+                    })();
+                    """.trimIndent(),
+                    null
+                )
+                authPromptShown = false
+                store.clear()
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
+                credentialsApplied = false
+                loginMethod = null
+                binding.webView.postDelayed({
+                    binding.webView.loadUrl(SITE_URL)
+                }, 300)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
 
     private fun launchCustomTab(uri: android.net.Uri) {
         val customTab = CustomTabsIntent.Builder()
@@ -383,6 +525,7 @@ class MainActivity : AppCompatActivity() {
                     return@setPositiveButton
                 }
                 store.credentials = Credentials(user, pass, autoLogin.isChecked)
+                rememberProvider("password")
                 credentialsApplied = false
                 Toast.makeText(this, "Identifiants enregistrés.", Toast.LENGTH_SHORT).show()
             }
@@ -413,7 +556,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.16\nhttps://rjsi.fr"
+                    "Version 1.25.17\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -519,7 +662,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.16") > 0) {
+                    if (compareVersions(latest, "1.25.17") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
