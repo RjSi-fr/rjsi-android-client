@@ -48,6 +48,24 @@ jobs:
       - name: Build installable APK
         run: ./gradlew assembleDebug
 
+      - name: Sign APK explicitly
+        run: |
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          signed_apk="app/build/outputs/apk/debug/app-debug-signed.apk"
+          apksigner="$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          "$apksigner" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$signed_apk" \
+            "$apk"
+          "$apksigner" verify --verbose "$signed_apk"
+          mv "$signed_apk" "$apk"
+
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

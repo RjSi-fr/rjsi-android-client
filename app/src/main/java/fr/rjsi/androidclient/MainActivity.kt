@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -88,11 +87,10 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.6"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.7"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
-        binding.webView.addJavascriptInterface(ScrollInterface(), "RjSiScroll")
 
         binding.webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -118,7 +116,6 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 val host = URI(url).host?.lowercase() ?: ""
-                view.evaluateJavascript(scrollDetectionScript(), null)
                 when {
                     host.contains("accounts.google.com") || host.endsWith(".google.com") ->
                         rememberProvider("google")
@@ -157,6 +154,11 @@ class MainActivity : AppCompatActivity() {
         binding.cacheButton.setOnClickListener { confirmClearCache() }
         binding.aboutButton.setOnClickListener { showAbout() }
 
+        binding.webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            val difference = scrollY - oldScrollY
+            if (difference > 80) hideTitleBar()
+            else if (difference < -80) showTitleBar()
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -324,7 +326,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.6\nhttps://rjsi.fr"
+                    "Version 1.25.7\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -346,45 +348,6 @@ class MainActivity : AppCompatActivity() {
         layout.height = titleBarNormalHeight
         binding.titleBar.layoutParams = layout
     }
-
-    inner class ScrollInterface {
-        @JavascriptInterface
-        fun hideTitleBar() {
-            runOnUiThread { this@MainActivity.hideTitleBar() }
-        }
-
-        @JavascriptInterface
-        fun showTitleBar() {
-            runOnUiThread { this@MainActivity.showTitleBar() }
-        }
-    }
-
-    private fun scrollDetectionScript(): String = """
-        (() => {
-          if (window.__rjsiScrollInstalled) return;
-          window.__rjsiScrollInstalled = true;
-          let lastY = Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0);
-          let timer = null;
-          const report = () => {
-            const y = Math.max(
-              window.scrollY || 0,
-              document.documentElement.scrollTop || 0,
-              document.body ? document.body.scrollTop : 0
-            );
-            if (y > lastY + 24) {
-              if (typeof RjSiScroll !== 'undefined') RjSiScroll.hideTitleBar();
-              lastY = y;
-            } else if (y < lastY - 24) {
-              if (typeof RjSiScroll !== 'undefined') RjSiScroll.showTitleBar();
-              lastY = y;
-            }
-          };
-          window.addEventListener('scroll', () => {
-            clearTimeout(timer);
-            timer = setTimeout(report, 60);
-          }, {passive:true});
-        })();
-    """.trimIndent()
 
     private fun confirmClearCache() {
         AlertDialog.Builder(this, R.style.RjSiDialog)
@@ -423,7 +386,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.6") > 0) {
+                    if (compareVersions(latest, "1.25.7") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
