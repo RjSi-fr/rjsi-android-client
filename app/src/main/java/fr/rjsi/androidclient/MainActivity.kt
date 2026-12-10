@@ -87,7 +87,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.12"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.13"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -347,7 +347,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.12\nhttps://rjsi.fr"
+                    "Version 1.25.13\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -363,11 +363,18 @@ class MainActivity : AppCompatActivity() {
             .setDuration(180)
             .setInterpolator(android.view.animation.AccelerateInterpolator())
             .withEndAction {
-                val titleLayout =
-                    binding.titleBar.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-                titleLayout.height = titleBarSystemTop
-                binding.titleBar.layoutParams = titleLayout
+                binding.titleBar.visibility = View.GONE
+                binding.progressBar.visibility = View.GONE
                 binding.titleBar.translationY = 0f
+                val constraints = androidx.constraintlayout.widget.ConstraintSet()
+                constraints.clone(binding.root)
+                constraints.connect(
+                    binding.webView.id,
+                    androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP,
+                    androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID,
+                    androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP
+                )
+                constraints.applyTo(binding.root)
             }
             .start()
     }
@@ -375,10 +382,21 @@ class MainActivity : AppCompatActivity() {
     private fun showTitleBar() {
         if (titleBarVisible) return
         titleBarVisible = true
+        binding.titleBar.visibility = View.VISIBLE
+        binding.progressBar.visibility = View.VISIBLE
         val titleLayout =
             binding.titleBar.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
         titleLayout.height = titleBarNormalHeight
         binding.titleBar.layoutParams = titleLayout
+        val constraints = androidx.constraintlayout.widget.ConstraintSet()
+        constraints.clone(binding.root)
+        constraints.connect(
+            binding.webView.id,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP,
+            binding.progressBar.id,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.BOTTOM
+        )
+        constraints.applyTo(binding.root)
         binding.titleBar.translationY = -titleBarNormalHeight.toFloat()
         binding.titleBar.animate()
             .translationY(0f)
@@ -425,7 +443,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.12") > 0) {
+                    if (compareVersions(latest, "1.25.13") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
