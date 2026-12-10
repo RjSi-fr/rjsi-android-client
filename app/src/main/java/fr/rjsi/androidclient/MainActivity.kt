@@ -29,6 +29,7 @@ import android.view.animation.DecelerateInterpolator
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -87,7 +88,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.14"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.15"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -103,6 +104,20 @@ class MainActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val host = uri.host?.lowercase() ?: ""
+                if (isOAuthHost(host)) {
+                    rememberProvider(
+                        if (host == "accounts.google.com" || host.endsWith(".google.com")) "google"
+                        else "microsoft"
+                    )
+                    launchCustomTab(uri)
+                    return true
+                }
+                if (host == "github.com" || host.endsWith(".github.com") ||
+                    host == "viniou.fr" || host.endsWith(".viniou.fr")
+                ) {
+                    launchCustomTab(uri)
+                    return true
+                }
                 if (!isAllowedHost(host)) {
                     AlertDialog.Builder(this@MainActivity, R.style.RjSiDialog)
                         .setTitle(getString(R.string.navigation_blocked))
@@ -203,6 +218,26 @@ class MainActivity : AppCompatActivity() {
             )
         ) return true
         return host.endsWith(".google.com") || host.endsWith(".microsoft.com")
+    }
+
+    private fun isOAuthHost(host: String): Boolean =
+        host == "accounts.google.com" ||
+            host.endsWith(".google.com") ||
+            host == "login.microsoftonline.com" ||
+            host == "login.live.com" ||
+            host.endsWith(".microsoft.com")
+
+    private fun launchCustomTab(uri: android.net.Uri) {
+        val customTab = CustomTabsIntent.Builder()
+            .setShowTitle(true)
+            .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+            .setToolbarColor(ContextCompat.getColor(this, R.color.rjsi_navy))
+            .build()
+        try {
+            customTab.launchUrl(this, uri)
+        } catch (_: Exception) {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        }
     }
 
     private fun rememberProvider(provider: String) {
@@ -347,7 +382,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.14\nhttps://rjsi.fr"
+                    "Version 1.25.15\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -453,7 +488,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.14") > 0) {
+                    if (compareVersions(latest, "1.25.15") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")

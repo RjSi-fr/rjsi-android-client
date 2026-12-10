@@ -11,8 +11,8 @@ android {
         applicationId = "fr.rjsi.androidclient"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.25.14"
+        versionCode = 15
+        versionName = "1.25.15"
     }
 
     buildTypes {
@@ -42,6 +42,7 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.browser:browser:1.8.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.constraintlayout:constraintlayout:2.2.0")
     implementation("androidx.webkit:webkit:1.12.1")
