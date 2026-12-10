@@ -71,6 +71,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.titleBar.visibility = View.GONE
+        binding.progressBar.visibility = View.GONE
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = ContextCompat.getColor(this, R.color.rjsi_navy)
@@ -83,6 +85,12 @@ class MainActivity : AppCompatActivity() {
             binding.titleBar.layoutParams = titleBarLayout
             binding.titleBar.setPadding(dp(10), systemBars.top, dp(4), 0)
             binding.root.setPadding(0, 0, 0, systemBars.bottom)
+            binding.webView.layoutParams =
+                (binding.webView.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams).apply {
+                    topToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                    topToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
+                    topMargin = systemBars.top
+                }
             insets
         }
         store = CredentialsStore(this)
@@ -97,11 +105,12 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.18"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.19"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
         binding.webView.addJavascriptInterface(SessionInterface(), "RjSiSession")
+        binding.webView.addJavascriptInterface(AppMenuInterface(), "RjSiAppMenu")
 
         binding.webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -114,6 +123,15 @@ class MainActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val host = uri.host?.lowercase() ?: ""
+                if (host == "rjsi.fr" && uri.path?.endsWith("/logout.php") == true) {
+                    store.clear()
+                    loginMethod = null
+                    credentialsApplied = false
+                    CookieManager.getInstance().removeAllCookies(null)
+                    CookieManager.getInstance().flush()
+                    binding.titleBar.visibility = View.GONE
+                    return false
+                }
                 if (isOAuthHost(host)) {
                     rememberProvider(
                         if (host == "accounts.google.com" || host.endsWith(".google.com")) "google"
@@ -143,6 +161,7 @@ class MainActivity : AppCompatActivity() {
                 val host = URI(url).host?.lowercase() ?: ""
                 if (host == "rjsi.fr" || host.endsWith(".rjsi.fr")) {
                     view.evaluateJavascript(sessionDetectionScript(), null)
+                    view.evaluateJavascript(appMenuInjectionScript(), null)
                 }
                 when {
                     host.contains("accounts.google.com") || host.endsWith(".google.com") ->
@@ -283,7 +302,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 } else {
                     authPromptShown = false
-                    showTitleBar()
                 }
             }
         }
@@ -315,6 +333,69 @@ class MainActivity : AppCompatActivity() {
             attributes:true,
             characterData:true
           });
+        })();
+    """.trimIndent()
+
+    inner class AppMenuInterface {
+        @JavascriptInterface
+        fun openSettings() {
+            runOnUiThread { showSettings() }
+        }
+
+        @JavascriptInterface
+        fun clearCache() {
+            runOnUiThread { confirmClearCache() }
+        }
+
+        @JavascriptInterface
+        fun refresh() {
+            runOnUiThread {
+                binding.webView.reload()
+            }
+        }
+    }
+
+    private fun appMenuInjectionScript(): String = """
+        (() => {
+          if (document.querySelector('[data-rjsi-app-menu]')) return;
+          const menus = [...document.querySelectorAll('.dropdown-menu')];
+          const menu = menus.find(el =>
+            el.querySelector('a[href*="logout.php"], a[href*="MonCompte"]')
+          );
+          if (!menu) return;
+
+          const divider = document.createElement('li');
+          divider.setAttribute('data-rjsi-app-menu', 'true');
+          divider.innerHTML = '<div class="dropdown-divider"></div>';
+
+          const settings = document.createElement('li');
+          settings.setAttribute('data-rjsi-app-menu', 'true');
+          settings.innerHTML =
+            '<a class="dropdown-item waves-effect" href="javascript:RjSiAppMenu.openSettings();">' +
+            '<i class="ri-settings-4-line ri-22px me-3"></i>' +
+            '<span class="align-middle">Paramètres de l’application</span></a>';
+
+          const cache = document.createElement('li');
+          cache.setAttribute('data-rjsi-app-menu', 'true');
+          cache.innerHTML =
+            '<a class="dropdown-item waves-effect" href="javascript:RjSiAppMenu.clearCache();">' +
+            '<i class="ri-delete-bin-line ri-22px me-3"></i>' +
+            '<span class="align-middle">Vider le cache</span></a>';
+
+          const refresh = document.createElement('li');
+          refresh.setAttribute('data-rjsi-app-menu', 'true');
+          refresh.innerHTML =
+            '<a class="dropdown-item waves-effect" href="javascript:RjSiAppMenu.refresh();">' +
+            '<i class="ri-refresh-line ri-22px me-3"></i>' +
+            '<span class="align-middle">Actualiser</span></a>';
+
+          const logoutItem = [...menu.querySelectorAll('li')].find(li =>
+            li.querySelector('a[href*="logout.php"]')
+          );
+          menu.insertBefore(divider, logoutItem || null);
+          menu.insertBefore(settings, logoutItem || null);
+          menu.insertBefore(cache, logoutItem || null);
+          menu.insertBefore(refresh, logoutItem || null);
         })();
     """.trimIndent()
 
@@ -570,7 +651,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.18\nhttps://rjsi.fr"
+                    "Version 1.25.19\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -608,35 +689,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showTitleBar() {
-        if (titleBarVisible) return
-        titleBarVisible = true
-        binding.titleBar.visibility = View.VISIBLE
-        binding.progressBar.visibility = View.VISIBLE
-        val titleLayout =
-            binding.titleBar.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-        titleLayout.height = titleBarNormalHeight
-        binding.titleBar.layoutParams = titleLayout
-        val constraints = androidx.constraintlayout.widget.ConstraintSet()
-        constraints.clone(binding.root)
-        constraints.connect(
-            binding.webView.id,
-            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP,
-            binding.progressBar.id,
-            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.BOTTOM
-        )
-        constraints.setMargin(
-            binding.webView.id,
-            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP,
-            0
-        )
-        constraints.applyTo(binding.root)
-        binding.titleBar.translationY = -titleBarNormalHeight.toFloat()
-        binding.titleBar.animate()
-            .translationY(0f)
-            .alpha(1f)
-            .setDuration(180)
-            .setInterpolator(android.view.animation.DecelerateInterpolator())
-            .start()
+        titleBarVisible = false
+        binding.titleBar.visibility = View.GONE
+        binding.progressBar.visibility = View.GONE
     }
 
     private fun confirmClearCache() {
@@ -676,7 +731,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.18") > 0) {
+                    if (compareVersions(latest, "1.25.19") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
