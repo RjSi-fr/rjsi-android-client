@@ -87,7 +87,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.7"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.8"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -154,10 +154,26 @@ class MainActivity : AppCompatActivity() {
         binding.cacheButton.setOnClickListener { confirmClearCache() }
         binding.aboutButton.setOnClickListener { showAbout() }
 
-        binding.webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-            val difference = scrollY - oldScrollY
-            if (difference > 80) hideTitleBar()
-            else if (difference < -80) showTitleBar()
+        var touchStartY = 0f
+        binding.webView.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    touchStartY = event.rawY
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val moved = touchStartY - event.rawY
+                    if (moved > dp(48)) {
+                        hideTitleBar()
+                    } else if (moved < -dp(48)) {
+                        showTitleBar()
+                    }
+                }
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    touchStartY = 0f
+                }
+            }
+            false
         }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -326,7 +342,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.7\nhttps://rjsi.fr"
+                    "Version 1.25.8\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -386,7 +402,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.7") > 0) {
+                    if (compareVersions(latest, "1.25.8") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
