@@ -55,6 +55,8 @@ class MainActivity : AppCompatActivity() {
     private var titleBarNormalHeight = 0
     private var titleBarSystemTop = 0
     private var authPromptShown = false
+    private var lastLoginPage: Boolean? = null
+    private var lastAuthenticated: Boolean? = null
 
     companion object {
         private const val SITE_URL = "https://rjsi.fr/"
@@ -103,7 +105,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.20"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.21"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -159,6 +161,8 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 val host = URI(url).host?.lowercase() ?: ""
+                lastLoginPage = null
+                lastAuthenticated = null
                 if (host == "rjsi.fr" || host.endsWith(".rjsi.fr")) {
                     view.evaluateJavascript(sessionDetectionScript(), null)
                     view.evaluateJavascript(appMenuInjectionScript(), null)
@@ -173,17 +177,6 @@ class MainActivity : AppCompatActivity() {
                 if (host == "rjsi.fr" || host.endsWith(".rjsi.fr")) {
                     val provider = loginMethod
                     if (provider == "google" || provider == "microsoft") {
-                        val text = if (provider == "google") "google" else "microsoft"
-                        view.evaluateJavascript(
-                            """
-                            (() => {
-                              const items=[...document.querySelectorAll('button,a,[role=button]')];
-                              const item=items.find(el => (el.textContent || '').toLowerCase().includes('$text'));
-                              if(item) item.click();
-                            })();
-                            """.trimIndent(),
-                            null
-                        )
                         return
                     }
                     if (!credentialsApplied) applyCredentials(view)
@@ -285,6 +278,10 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun update(loginPage: Boolean, authenticated: Boolean) {
             runOnUiThread {
+                if (lastLoginPage == loginPage && lastAuthenticated == authenticated) return@runOnUiThread
+                lastLoginPage = loginPage
+                lastAuthenticated = authenticated
+
                 binding.logoutButton.visibility =
                     if (authenticated) View.VISIBLE else View.GONE
 
@@ -296,8 +293,7 @@ class MainActivity : AppCompatActivity() {
 
                     if (hasPassword || hasProvider) {
                         if (loginMethod == "password" || loginMethod == "email") {
-                            credentialsApplied = false
-                            applyCredentials(binding.webView)
+                            if (!credentialsApplied) applyCredentials(binding.webView)
                         }
                     }
                 } else {
@@ -333,7 +329,11 @@ class MainActivity : AppCompatActivity() {
             RjSiSession.update(loginPage, logoutFound);
           };
           report();
-          new MutationObserver(() => report()).observe(document.documentElement, {
+          let reportTimer = null;
+          new MutationObserver(() => {
+            clearTimeout(reportTimer);
+            reportTimer = setTimeout(report, 250);
+          }).observe(document.documentElement, {
             subtree:true,
             childList:true,
             attributes:true,
@@ -657,7 +657,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.20\nhttps://rjsi.fr"
+                    "Version 1.25.21\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -765,7 +765,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.20") > 0) {
+                    if (compareVersions(latest, "1.25.21") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
