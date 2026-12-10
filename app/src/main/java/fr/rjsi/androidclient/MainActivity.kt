@@ -87,7 +87,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.10"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.11"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -164,10 +164,10 @@ class MainActivity : AppCompatActivity() {
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     val moved = touchStartY - event.rawY
-                    if (!gestureHandled && moved > dp(48)) {
+                    if (!gestureHandled && moved > dp(72)) {
                         hideTitleBar()
                         gestureHandled = true
-                    } else if (!gestureHandled && moved < -dp(48)) {
+                    } else if (!gestureHandled && moved < -dp(72)) {
                         showTitleBar()
                         gestureHandled = true
                     }
@@ -347,7 +347,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.10\nhttps://rjsi.fr"
+                    "Version 1.25.11\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -357,17 +357,31 @@ class MainActivity : AppCompatActivity() {
     private fun hideTitleBar() {
         if (!titleBarVisible) return
         titleBarVisible = false
-        val layout = binding.titleBar.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-        layout.height = titleBarSystemTop
-        binding.titleBar.layoutParams = layout
+        binding.titleBar.animate()
+            .translationY(-titleBarNormalHeight.toFloat())
+            .alpha(0f)
+            .setDuration(180)
+            .setInterpolator(android.view.animation.AccelerateInterpolator())
+            .start()
+        binding.progressBar.animate()
+            .translationY(-titleBarNormalHeight.toFloat())
+            .setDuration(180)
+            .start()
     }
 
     private fun showTitleBar() {
         if (titleBarVisible) return
         titleBarVisible = true
-        val layout = binding.titleBar.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-        layout.height = titleBarNormalHeight
-        binding.titleBar.layoutParams = layout
+        binding.titleBar.animate()
+            .translationY(0f)
+            .alpha(1f)
+            .setDuration(180)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .start()
+        binding.progressBar.animate()
+            .translationY(0f)
+            .setDuration(180)
+            .start()
     }
 
     private fun confirmClearCache() {
@@ -407,7 +421,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.10") > 0) {
+                    if (compareVersions(latest, "1.25.11") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
