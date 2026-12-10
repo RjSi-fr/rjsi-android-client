@@ -55,6 +55,12 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val SITE_URL = "https://rjsi.fr/"
+        private const val GOOGLE_CLIENT_ID =
+            "867441599934-1bo6jhf1hra7331sr1nou5via63ovrb.apps.googleusercontent.com"
+        private const val MICROSOFT_CLIENT_ID =
+            "71779533-e109-41c5-80a8-4f604f078d60"
+        private const val MICROSOFT_TENANT_ID =
+            "aa731ccd-5069-43d7-b98d-d74c70ce591b"
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -88,7 +94,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.15"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.16"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -204,6 +210,31 @@ class MainActivity : AppCompatActivity() {
         })
 
         binding.webView.loadUrl(SITE_URL)
+        handleAuthRedirect(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleAuthRedirect(intent)
+    }
+
+    private fun handleAuthRedirect(intent: Intent) {
+        val uri = intent.data ?: return
+        val host = uri.host?.lowercase()
+        val provider = when {
+            host == "auth" &&
+                uri.pathSegments.firstOrNull()?.lowercase() == "google" -> "google"
+            host == "auth" &&
+                uri.pathSegments.firstOrNull()?.lowercase() == "microsoft" -> "microsoft"
+            uri.path?.contains("/modules/Authentication/oauth_callback.php") == true ->
+                loginMethod ?: "oauth"
+            else -> null
+        } ?: return
+
+        rememberProvider(provider)
+        credentialsApplied = false
+        binding.webView.loadUrl(SITE_URL)
+        Toast.makeText(this, "Authentification terminée.", Toast.LENGTH_SHORT).show()
     }
 
     private fun isAllowedHost(host: String): Boolean {
@@ -382,7 +413,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.15\nhttps://rjsi.fr"
+                    "Version 1.25.16\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -488,7 +519,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.15") > 0) {
+                    if (compareVersions(latest, "1.25.16") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
