@@ -58,6 +58,7 @@ class MainActivity : AppCompatActivity() {
     private var lastLoginPage: Boolean? = null
     private var lastAuthenticated: Boolean? = null
     private var authenticatedSession = false
+    private var forceUnauthenticated = false
 
     companion object {
         private const val SITE_URL = "https://rjsi.fr/"
@@ -99,6 +100,7 @@ class MainActivity : AppCompatActivity() {
         titleBarVisible = true
         binding.titleBar.visibility = View.VISIBLE
         binding.progressBar.visibility = View.VISIBLE
+        authenticatedSession = false
 
         with(binding.webView.settings) {
             javaScriptEnabled = true
@@ -109,7 +111,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.27"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.28"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -132,6 +134,7 @@ class MainActivity : AppCompatActivity() {
                     loginMethod = null
                     credentialsApplied = false
                     authenticatedSession = false
+                    forceUnauthenticated = true
                     CookieManager.getInstance().removeAllCookies(null)
                     CookieManager.getInstance().flush()
                     binding.logoutButton.visibility = View.GONE
@@ -170,6 +173,7 @@ class MainActivity : AppCompatActivity() {
                 lastLoginPage = null
                 lastAuthenticated = null
                 if (host == "rjsi.fr" || host.endsWith(".rjsi.fr")) {
+                    forceUnauthenticated = false
                     view.evaluateJavascript(sessionDetectionScript(), null)
                     view.evaluateJavascript(appMenuInjectionScript(), null)
                 }
@@ -271,8 +275,14 @@ class MainActivity : AppCompatActivity() {
                 lastLoginPage = loginPage
                 lastAuthenticated = authenticated
 
-                if (authenticated) authenticatedSession = true
-                if (!authenticated) authenticatedSession = false
+                if (loginPage || forceUnauthenticated) {
+                    authenticatedSession = false
+                    forceUnauthenticated = false
+                } else if (authenticated) {
+                    authenticatedSession = true
+                } else {
+                    authenticatedSession = false
+                }
 
                 binding.logoutButton.visibility =
                     if (authenticatedSession) View.VISIBLE else View.GONE
@@ -692,7 +702,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.27\nhttps://rjsi.fr"
+                    "Version 1.25.28\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -787,7 +797,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.27") > 0) {
+                    if (compareVersions(latest, "1.25.28") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
