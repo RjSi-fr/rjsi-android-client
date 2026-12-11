@@ -59,7 +59,6 @@ class MainActivity : AppCompatActivity() {
     private var lastAuthenticated: Boolean? = null
     private var authenticatedSession = false
     private var forceUnauthenticated = false
-    private var sessionStateLockedUntil = 0L
 
     companion object {
         private const val SITE_URL = "https://rjsi.fr/"
@@ -112,7 +111,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.31"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.32"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -276,10 +275,6 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 lastLoginPage = loginPage
                 lastAuthenticated = authenticated
-
-                val now = android.os.SystemClock.elapsedRealtime()
-                if (now < sessionStateLockedUntil) return@runOnUiThread
-                sessionStateLockedUntil = now + 2000
 
                 if (loginPage || forceUnauthenticated) {
                     authenticatedSession = false
@@ -708,7 +703,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.31\nhttps://rjsi.fr"
+                    "Version 1.25.32\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -801,7 +796,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.31") > 0) {
+                    if (compareVersions(latest, "1.25.32") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
