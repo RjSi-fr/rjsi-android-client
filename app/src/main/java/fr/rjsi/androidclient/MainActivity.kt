@@ -108,7 +108,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.23"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.24"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -194,33 +194,6 @@ class MainActivity : AppCompatActivity() {
         }
         binding.settingsButton.setOnClickListener { showGearMenu() }
         binding.logoutButton.setOnClickListener { confirmLogout() }
-
-        var touchStartY = 0f
-        var gestureHandled = false
-        binding.webView.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> {
-                    touchStartY = event.rawY
-                    gestureHandled = false
-                }
-                android.view.MotionEvent.ACTION_MOVE -> {
-                    val moved = touchStartY - event.rawY
-                    if (!gestureHandled && moved > dp(72)) {
-                        hideTitleBar()
-                        gestureHandled = true
-                    } else if (!gestureHandled && moved < -dp(72)) {
-                        showLoginTitleBar()
-                        gestureHandled = true
-                    }
-                }
-                android.view.MotionEvent.ACTION_UP,
-                android.view.MotionEvent.ACTION_CANCEL -> {
-                    touchStartY = 0f
-                    gestureHandled = false
-                }
-            }
-            false
-        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -709,7 +682,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.23\nhttps://rjsi.fr"
+                    "Version 1.25.24\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -717,39 +690,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hideTitleBar() {
-        if (!titleBarVisible) return
-        titleBarVisible = false
-        binding.titleBar.animate()
-            .translationY(-titleBarNormalHeight.toFloat())
-            .alpha(0f)
-            .setDuration(180)
-            .setInterpolator(android.view.animation.AccelerateInterpolator())
-            .withEndAction {
-                binding.titleBar.visibility = View.GONE
-                binding.progressBar.visibility = View.GONE
-                binding.titleBar.translationY = 0f
-                val constraints = androidx.constraintlayout.widget.ConstraintSet()
-                constraints.clone(binding.root)
-                constraints.connect(
-                    binding.webView.id,
-                    androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP,
-                    androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID,
-                    androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP
-                )
-                constraints.setMargin(
-                    binding.webView.id,
-                    androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP,
-                    titleBarSystemTop
-                )
-                constraints.applyTo(binding.root)
-            }
-            .start()
-    }
-
-    private fun showTitleBar() {
         titleBarVisible = false
         binding.titleBar.visibility = View.GONE
         binding.progressBar.visibility = View.GONE
+        val constraints = androidx.constraintlayout.widget.ConstraintSet()
+        constraints.clone(binding.root)
+        constraints.connect(
+            binding.webView.id,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP
+        )
+        constraints.setMargin(
+            binding.webView.id,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP,
+            titleBarSystemTop
+        )
+        constraints.applyTo(binding.root)
     }
 
     private fun showLoginTitleBar() {
@@ -818,7 +775,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.23") > 0) {
+                    if (compareVersions(latest, "1.25.24") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
