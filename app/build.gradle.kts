@@ -11,8 +11,8 @@ android {
         applicationId = "fr.rjsi.androidclient"
         minSdk = 26
         targetSdk = 35
-        versionCode = 36
-        versionName = "1.25.36"
+        versionCode = 37
+        versionName = "1.25.37"
     }
 
     buildTypes {

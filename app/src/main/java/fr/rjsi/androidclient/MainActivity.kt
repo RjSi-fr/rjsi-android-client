@@ -115,7 +115,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.36"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.37"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -322,115 +322,6 @@ class MainActivity : AppCompatActivity() {
             host == "login.live.com" ||
             host.endsWith(".microsoft.com")
 
-    inner class SessionInterface {
-        @JavascriptInterface
-        fun savePasswordLogin(username: String, password: String) {
-            if (username.isBlank() || password.isBlank()) return
-            runOnUiThread {
-                store.credentials = Credentials(username.trim(), password, true)
-                rememberProvider("password")
-                credentialsApplied = true
-            }
-        }
-
-        @JavascriptInterface
-        fun update(loginPage: Boolean, authenticated: Boolean) {
-            runOnUiThread {
-                lastLoginPage = loginPage
-                lastAuthenticated = authenticated
-
-                if (loginPage || forceUnauthenticated) {
-                    authenticatedSession = false
-                    forceUnauthenticated = false
-                } else if (authenticated) {
-                    authenticatedSession = true
-                } else {
-                    authenticatedSession = false
-                }
-
-                binding.logoutButton.visibility =
-                    if (authenticatedSession) View.VISIBLE else View.GONE
-
-                if (authenticatedSession) {
-                    hideTitleBar()
-                    authPromptShown = false
-                } else {
-                    showLoginTitleBar()
-                    val hasPassword = store.credentials != null
-                    val hasProvider =
-                        loginMethod == "google" || loginMethod == "microsoft"
-
-                    if (hasPassword || hasProvider) {
-                        if (loginMethod == "password" || loginMethod == "email") {
-                            if (!credentialsApplied) applyCredentials(binding.webView)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun sessionDetectionScript(): String = """
-        (() => {
-          if (window.__rjsiSessionObserver) return;
-          window.__rjsiSessionObserver = true;
-          const report = () => {
-            const text = (document.body?.innerText || '').toLowerCase();
-            const passwordField = document.querySelector(
-              'input[type=password], input[name*=pass i], input[autocomplete=current-password]'
-            );
-            if (!window.__rjsiSubmitCaptured && passwordField) {
-              const form = passwordField.closest('form');
-              if (form) {
-                window.__rjsiSubmitCaptured = true;
-                form.addEventListener('submit', () => {
-                  const user = document.querySelector(
-                    'input[type=email], input[name*=email i], input[name*=user i], ' +
-                    'input[name*=login i], input[autocomplete=username]'
-                  );
-                  if (user?.value && passwordField.value) {
-                    RjSiSession.savePasswordLogin(user.value, passwordField.value);
-                  }
-                }, {once:true});
-              }
-            }
-            const loginForm = document.querySelector(
-              'form[action*="login" i], form[action*="auth" i], ' +
-              'form:has(input[type=password])'
-            );
-            const loginRoute = /login|auth|connexion|identification/i.test(location.pathname);
-            const loginPage = !!passwordField || !!loginForm || loginRoute;
-            const logoutItems = [...document.querySelectorAll('a,button,[role=button]')];
-            const logoutFound = logoutItems.some(el =>
-              /(deconnexion|déconnexion|se déconnecter|log out|logout|sign out)/i.test(
-                el.textContent || ''
-              )
-            );
-            const accountMenuFound = !!document.querySelector(
-              'a[href*="MonCompte" i], a[href*="logout.php" i], ' +
-              '.avatar.avatar-online, .dropdown-menu a[href*="Gestion/MonCompte" i]'
-            );
-            const authenticated = !loginPage && (logoutFound || accountMenuFound);
-            if (logoutFound) {
-              const activeLogin = document.querySelector(
-                'input[type=email], input[name*=email i], input[name*=user i], ' +
-                'input[autocomplete=username]'
-              );
-              const activePassword = document.querySelector(
-                'input[type=password], input[name*=pass i], ' +
-                'input[autocomplete=current-password]'
-              );
-              if (activeLogin?.value && activePassword?.value) {
-                RjSiSession.savePasswordLogin(activeLogin.value, activePassword.value);
-              }
-            }
-            RjSiSession.update(loginPage, authenticated);
-          };
-          setTimeout(report, 700);
-          setTimeout(report, 1800);
-        })();
-    """.trimIndent()
-
     inner class AppMenuInterface {
         @JavascriptInterface
         fun openSettings() {
@@ -447,6 +338,11 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 binding.webView.reload()
             }
+        }
+
+        @JavascriptInterface
+        fun openAbout() {
+            runOnUiThread { showAbout() }
         }
     }
 
@@ -485,11 +381,19 @@ class MainActivity : AppCompatActivity() {
             '<i class="ri-refresh-line ri-22px me-3"></i>' +
             '<span class="align-middle">Actualiser</span></a>';
 
+          const about = document.createElement('li');
+          about.setAttribute('data-rjsi-app-menu', 'true');
+          about.innerHTML =
+            '<a class="dropdown-item waves-effect" href="javascript:RjSiAppMenu.openAbout();">' +
+            '<i class="ri-information-line ri-22px me-3"></i>' +
+            '<span class="align-middle">À propos</span></a>';
+
           const logoutItem = [...menu.querySelectorAll('li')].find(li =>
             li.querySelector('a[href*="logout.php"]')
           );
           menu.insertBefore(divider, logoutItem || null);
           menu.insertBefore(settings, logoutItem || null);
+          menu.insertBefore(about, logoutItem || null);
           menu.insertBefore(cache, logoutItem || null);
           menu.insertBefore(refresh, logoutItem || null);
           };
@@ -758,7 +662,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.36\nhttps://rjsi.fr"
+                    "Version 1.25.37\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -851,7 +755,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.36") > 0) {
+                    if (compareVersions(latest, "1.25.37") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
