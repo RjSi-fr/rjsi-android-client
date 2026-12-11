@@ -8,6 +8,8 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -59,6 +61,8 @@ class MainActivity : AppCompatActivity() {
     private var lastAuthenticated: Boolean? = null
     private var authenticatedSession = false
     private var forceUnauthenticated = false
+    private val sessionHandler = Handler(Looper.getMainLooper())
+    private var sessionPollStarted = false
 
     companion object {
         private const val SITE_URL = "https://rjsi.fr/"
@@ -111,11 +115,10 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.33"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.35"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
-        binding.webView.addJavascriptInterface(SessionInterface(), "RjSiSession")
         binding.webView.addJavascriptInterface(AppMenuInterface(), "RjSiAppMenu")
 
         binding.webView.webChromeClient = object : WebChromeClient() {
@@ -175,8 +178,10 @@ class MainActivity : AppCompatActivity() {
                 if (host == "rjsi.fr" || host.endsWith(".rjsi.fr")) {
                     forceUnauthenticated = false
                     showLoginTitleBar()
-                    view.evaluateJavascript(sessionDetectionScript(), null)
                     view.evaluateJavascript(appMenuInjectionScript(), null)
+                    binding.webView.postDelayed({
+                        checkSessionStatus()
+                    }, 700)
                 }
                 when {
                     host.contains("accounts.google.com") || host.endsWith(".google.com") ->
@@ -198,6 +203,7 @@ class MainActivity : AppCompatActivity() {
         binding.homeButton.setOnClickListener {
             credentialsApplied = false
             binding.webView.loadUrl(SITE_URL)
+            startSessionPolling()
         }
         binding.settingsButton.setOnClickListener { showGearMenu() }
         binding.logoutButton.setOnClickListener { confirmLogout() }
@@ -211,6 +217,62 @@ class MainActivity : AppCompatActivity() {
 
         binding.webView.loadUrl(SITE_URL)
         handleAuthRedirect(intent)
+        startSessionPolling()
+    }
+
+    private fun startSessionPolling() {
+        if (sessionPollStarted) return
+        sessionPollStarted = true
+        val runnable = object : Runnable {
+            override fun run() {
+                checkSessionStatus()
+                sessionHandler.postDelayed(this, 30_000)
+            }
+        }
+        sessionHandler.post(runnable)
+    }
+
+    private fun checkSessionStatus() {
+        Thread {
+            try {
+                val connection = URL(
+                    "https://rjsi.fr/api/session/status"
+                ).openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 8000
+                connection.readTimeout = 8000
+                connection.setRequestProperty("Accept", "application/json")
+
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    runOnUiThread { applyUnauthenticatedState() }
+                    return@Thread
+                }
+
+                val response = connection.inputStream.bufferedReader().use { it.readText() }
+                val authenticated =
+                    JSONObject(response).optBoolean("authenticated", false)
+                runOnUiThread {
+                    if (authenticated) {
+                        authenticatedSession = true
+                        binding.logoutButton.visibility = View.VISIBLE
+                        hideTitleBar()
+                    } else {
+                        authenticatedSession = false
+                        binding.logoutButton.visibility = View.GONE
+                        showLoginTitleBar()
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { applyUnauthenticatedState() }
+            }
+        }.start()
+    }
+
+    private fun applyUnauthenticatedState() {
+        authenticatedSession = false
+        binding.logoutButton.visibility = View.GONE
+        showLoginTitleBar()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -235,6 +297,7 @@ class MainActivity : AppCompatActivity() {
         authenticatedSession = true
         credentialsApplied = false
         binding.webView.loadUrl(SITE_URL)
+        binding.webView.postDelayed({ checkSessionStatus() }, 700)
         Toast.makeText(this, "Authentification terminée.", Toast.LENGTH_SHORT).show()
     }
 
@@ -532,6 +595,7 @@ class MainActivity : AppCompatActivity() {
                 binding.webView.postDelayed({
                     binding.webView.loadUrl(SITE_URL)
                     showLoginTitleBar()
+                    checkSessionStatus()
                 }, 300)
             }
             .setNegativeButton(R.string.cancel, null)
@@ -694,7 +758,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.33\nhttps://rjsi.fr"
+                    "Version 1.25.35\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -787,7 +851,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.33") > 0) {
+                    if (compareVersions(latest, "1.25.35") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
