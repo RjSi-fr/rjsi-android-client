@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private var authPromptShown = false
     private var lastLoginPage: Boolean? = null
     private var lastAuthenticated: Boolean? = null
+    private var authenticatedSession = false
 
     companion object {
         private const val SITE_URL = "https://rjsi.fr/"
@@ -108,7 +109,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.25"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.26"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -130,6 +131,7 @@ class MainActivity : AppCompatActivity() {
                     store.clear()
                     loginMethod = null
                     credentialsApplied = false
+                    authenticatedSession = false
                     CookieManager.getInstance().removeAllCookies(null)
                     CookieManager.getInstance().flush()
                     binding.logoutButton.visibility = View.GONE
@@ -225,6 +227,7 @@ class MainActivity : AppCompatActivity() {
         } ?: return
 
         rememberProvider(provider)
+        authenticatedSession = true
         credentialsApplied = false
         binding.webView.loadUrl(SITE_URL)
         Toast.makeText(this, "Authentification terminée.", Toast.LENGTH_SHORT).show()
@@ -268,10 +271,13 @@ class MainActivity : AppCompatActivity() {
                 lastLoginPage = loginPage
                 lastAuthenticated = authenticated
 
-                binding.logoutButton.visibility =
-                    if (authenticated) View.VISIBLE else View.GONE
+                if (authenticated) authenticatedSession = true
+                if (!authenticated && loginPage) authenticatedSession = false
 
-                if (authenticated) {
+                binding.logoutButton.visibility =
+                    if (authenticatedSession) View.VISIBLE else View.GONE
+
+                if (authenticatedSession) {
                     hideTitleBar()
                     authPromptShown = false
                 } else {
@@ -520,6 +526,7 @@ class MainActivity : AppCompatActivity() {
                 CookieManager.getInstance().flush()
                 credentialsApplied = false
                 loginMethod = null
+                authenticatedSession = false
                 binding.webView.postDelayed({
                     binding.webView.loadUrl(SITE_URL)
                     showLoginTitleBar()
@@ -685,7 +692,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.25\nhttps://rjsi.fr"
+                    "Version 1.25.26\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -693,6 +700,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hideTitleBar() {
+        if (!titleBarVisible || binding.titleBar.visibility == View.GONE) return
         titleBarVisible = false
         binding.titleBar.visibility = View.GONE
         binding.progressBar.visibility = View.GONE
@@ -713,6 +721,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showLoginTitleBar() {
+        if (titleBarVisible && binding.titleBar.visibility == View.VISIBLE) return
         titleBarVisible = true
         binding.titleBar.visibility = View.VISIBLE
         binding.titleBar.translationY = 0f
@@ -778,7 +787,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.25") > 0) {
+                    if (compareVersions(latest, "1.25.26") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
