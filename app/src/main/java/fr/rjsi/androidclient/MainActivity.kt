@@ -108,7 +108,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.24"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.25"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -265,14 +265,16 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun update(loginPage: Boolean, authenticated: Boolean) {
             runOnUiThread {
-                if (lastLoginPage == loginPage && lastAuthenticated == authenticated) return@runOnUiThread
                 lastLoginPage = loginPage
                 lastAuthenticated = authenticated
 
                 binding.logoutButton.visibility =
                     if (authenticated) View.VISIBLE else View.GONE
 
-                if (loginPage && !authenticated) {
+                if (authenticated) {
+                    hideTitleBar()
+                    authPromptShown = false
+                } else {
                     showLoginTitleBar()
                     val hasPassword = store.credentials != null
                     val hasProvider =
@@ -283,10 +285,6 @@ class MainActivity : AppCompatActivity() {
                             if (!credentialsApplied) applyCredentials(binding.webView)
                         }
                     }
-                } else {
-                    authPromptShown = false
-                    if (authenticated) hideTitleBar()
-                    else showLoginTitleBar()
                 }
             }
         }
@@ -328,6 +326,11 @@ class MainActivity : AppCompatActivity() {
                 el.textContent || ''
               )
             );
+            const accountMenuFound = !!document.querySelector(
+              'a[href*="MonCompte" i], a[href*="logout.php" i], ' +
+              '.avatar.avatar-online, .dropdown-menu a[href*="Gestion/MonCompte" i]'
+            );
+            const authenticated = logoutFound || accountMenuFound;
             if (logoutFound) {
               const activeLogin = document.querySelector(
                 'input[type=email], input[name*=email i], input[name*=user i], ' +
@@ -341,7 +344,7 @@ class MainActivity : AppCompatActivity() {
                 RjSiSession.savePasswordLogin(activeLogin.value, activePassword.value);
               }
             }
-            RjSiSession.update(loginPage, logoutFound);
+            RjSiSession.update(loginPage, authenticated);
           };
           report();
           let reportTimer = null;
@@ -682,7 +685,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.24\nhttps://rjsi.fr"
+                    "Version 1.25.25\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -775,7 +778,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.24") > 0) {
+                    if (compareVersions(latest, "1.25.25") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
