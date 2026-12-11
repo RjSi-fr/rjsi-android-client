@@ -95,6 +95,9 @@ class MainActivity : AppCompatActivity() {
         }
         store = CredentialsStore(this)
         loginMethod = store.loginMethod
+        titleBarVisible = true
+        binding.titleBar.visibility = View.VISIBLE
+        binding.progressBar.visibility = View.VISIBLE
 
         with(binding.webView.settings) {
             javaScriptEnabled = true
@@ -105,7 +108,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.22"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.23"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -132,6 +135,7 @@ class MainActivity : AppCompatActivity() {
                     binding.logoutButton.visibility = View.GONE
                     binding.titleBar.visibility = View.VISIBLE
                     binding.progressBar.visibility = View.VISIBLE
+                    showLoginTitleBar()
                     return false
                 }
                 if (isOAuthHost(host)) {
@@ -205,7 +209,7 @@ class MainActivity : AppCompatActivity() {
                         hideTitleBar()
                         gestureHandled = true
                     } else if (!gestureHandled && moved < -dp(72)) {
-                        showTitleBar()
+                        showLoginTitleBar()
                         gestureHandled = true
                     }
                 }
@@ -542,6 +546,7 @@ class MainActivity : AppCompatActivity() {
                 loginMethod = null
                 binding.webView.postDelayed({
                     binding.webView.loadUrl(SITE_URL)
+                    showLoginTitleBar()
                 }, 300)
             }
             .setNegativeButton(R.string.cancel, null)
@@ -704,7 +709,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.22\nhttps://rjsi.fr"
+                    "Version 1.25.23\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -753,6 +758,7 @@ class MainActivity : AppCompatActivity() {
         binding.titleBar.translationY = 0f
         binding.titleBar.alpha = 1f
         binding.progressBar.visibility = View.VISIBLE
+        if (titleBarNormalHeight == 0) titleBarNormalHeight = dp(56)
 
         val titleLayout =
             binding.titleBar.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
@@ -785,7 +791,7 @@ class MainActivity : AppCompatActivity() {
                 binding.webView.clearHistory()
                 binding.webView.loadUrl(SITE_URL)
                 credentialsApplied = false
-                showTitleBar()
+                showLoginTitleBar()
                 Toast.makeText(this, "Cache vidé.", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(R.string.cancel, null)
@@ -812,7 +818,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.22") > 0) {
+                    if (compareVersions(latest, "1.25.23") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
