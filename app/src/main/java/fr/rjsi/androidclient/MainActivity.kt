@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -115,11 +116,12 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.37"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.38"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
         binding.webView.addJavascriptInterface(AppMenuInterface(), "RjSiAppMenu")
+        binding.webView.addJavascriptInterface(SessionStatusInterface(), "RjSiSessionStatus")
 
         binding.webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -233,46 +235,47 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkSessionStatus() {
-        Thread {
-            try {
-                val connection = URL(
-                    "https://rjsi.fr/api/session/status"
-                ).openConnection() as HttpURLConnection
-                connection.requestMethod = "GET"
-                connection.connectTimeout = 8000
-                connection.readTimeout = 8000
-                connection.setRequestProperty("Accept", "application/json")
-
-                val code = connection.responseCode
-                if (code !in 200..299) {
-                    runOnUiThread { applyUnauthenticatedState() }
-                    return@Thread
-                }
-
-                val response = connection.inputStream.bufferedReader().use { it.readText() }
-                val authenticated =
-                    JSONObject(response).optBoolean("authenticated", false)
-                runOnUiThread {
-                    if (authenticated) {
-                        authenticatedSession = true
-                        binding.logoutButton.visibility = View.VISIBLE
-                        hideTitleBar()
-                    } else {
-                        authenticatedSession = false
-                        binding.logoutButton.visibility = View.GONE
-                        showLoginTitleBar()
-                    }
-                }
-            } catch (_: Exception) {
-                runOnUiThread { applyUnauthenticatedState() }
-            }
-        }.start()
+        binding.webView.evaluateJavascript(
+            """
+            (() => {
+              fetch('/api/session/status', {
+                method: 'GET',
+                credentials: 'include',
+                cache: 'no-store',
+                headers: {'Accept': 'application/json'}
+              }).then(response => {
+                if (!response.ok) throw new Error('status');
+                return response.json();
+              }).then(data => {
+                RjSiSessionStatus.update(Boolean(data.authenticated));
+              }).catch(() => RjSiSessionStatus.update(false));
+            })();
+            """.trimIndent(),
+            null
+        )
     }
 
     private fun applyUnauthenticatedState() {
         authenticatedSession = false
         binding.logoutButton.visibility = View.GONE
         showLoginTitleBar()
+    }
+
+    inner class SessionStatusInterface {
+        @JavascriptInterface
+        fun update(authenticated: Boolean) {
+            runOnUiThread {
+                if (authenticated) {
+                    authenticatedSession = true
+                    binding.logoutButton.visibility = View.VISIBLE
+                    hideTitleBar()
+                } else {
+                    authenticatedSession = false
+                    binding.logoutButton.visibility = View.GONE
+                    showLoginTitleBar()
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -662,7 +665,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.37\nhttps://rjsi.fr"
+                    "Version 1.25.38\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -755,7 +758,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.37") > 0) {
+                    if (compareVersions(latest, "1.25.38") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
