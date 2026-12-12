@@ -192,7 +192,7 @@ class MainActivity : AppCompatActivity() {
         binding.homeButton.setOnClickListener {
             credentialsApplied = false
             binding.webView.loadUrl(SITE_URL)
-            startSessionPolling()
+            mainHandler.post(sessionPoller)
         }
         binding.settingsButton.setOnClickListener { showGearMenu() }
         binding.logoutButton.setOnClickListener { confirmLogout() }
@@ -206,12 +206,6 @@ class MainActivity : AppCompatActivity() {
 
         binding.webView.loadUrl(SITE_URL)
         handleAuthRedirect(intent)
-        startSessionPolling()
-    }
-
-    private fun startSessionPolling() {
-        if (sessionPollStarted) return
-        sessionPollStarted = true
         mainHandler.post(sessionPoller)
     }
 
