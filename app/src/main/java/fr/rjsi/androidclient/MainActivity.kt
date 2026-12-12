@@ -102,9 +102,8 @@ class MainActivity : AppCompatActivity() {
         store = CredentialsStore(this)
         loginMethod = store.loginMethod
         titleBarVisible = true
-        binding.titleBar.visibility = View.VISIBLE
-        binding.progressBar.visibility = View.VISIBLE
         authenticatedSession = false
+        showLoginTitleBar()
 
         with(binding.webView.settings) {
             javaScriptEnabled = true
@@ -115,7 +114,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.40"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.41"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -236,20 +235,20 @@ class MainActivity : AppCompatActivity() {
         showLoginTitleBar()
     }
 
+    private fun applyServerSession(authenticated: Boolean) {
+        if (authenticated) {
+            authenticatedSession = true
+            binding.logoutButton.visibility = View.VISIBLE
+            hideTitleBar()
+        } else {
+            applyUnauthenticatedState()
+        }
+    }
+
     inner class SessionStatusInterface {
         @JavascriptInterface
         fun update(authenticated: Boolean) {
-            runOnUiThread {
-                if (authenticated) {
-                    authenticatedSession = true
-                    binding.logoutButton.visibility = View.VISIBLE
-                    hideTitleBar()
-                } else {
-                    authenticatedSession = false
-                    binding.logoutButton.visibility = View.GONE
-                    showLoginTitleBar()
-                }
-            }
+            runOnUiThread { applyServerSession(authenticated) }
         }
 
         @JavascriptInterface
@@ -262,6 +261,7 @@ class MainActivity : AppCompatActivity() {
                     authenticatedSession = true
                     binding.webView.loadUrl(SITE_URL)
                     Toast.makeText(this@MainActivity, "Authentification terminée.", Toast.LENGTH_SHORT).show()
+                    binding.webView.postDelayed({ checkSessionStatus() }, 700)
                 } else {
                     authenticatedSession = false
                     showLoginTitleBar()
@@ -300,7 +300,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
         exchangeAndroidOAuth(verifier)
-        binding.webView.loadUrl(SITE_URL)
     }
 
     private fun isAllowedHost(host: String): Boolean {
@@ -691,7 +690,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.40\nhttps://rjsi.fr"
+                    "Version 1.25.41\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -784,7 +783,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.40") > 0) {
+                    if (compareVersions(latest, "1.25.41") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
