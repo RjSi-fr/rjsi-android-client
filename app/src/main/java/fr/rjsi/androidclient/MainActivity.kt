@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -47,6 +48,8 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URI
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -56,22 +59,19 @@ class MainActivity : AppCompatActivity() {
     private var titleBarVisible = true
     private var titleBarNormalHeight = 0
     private var titleBarSystemTop = 0
-    private var authPromptShown = false
-    private var lastLoginPage: Boolean? = null
-    private var lastAuthenticated: Boolean? = null
     private var authenticatedSession = false
-    private var forceUnauthenticated = false
-    private val sessionHandler = Handler(Looper.getMainLooper())
-    private var sessionPollStarted = false
+    private var pendingOAuthVerifier: String? = null
+    private var sessionCheckRunning = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val sessionPoller = object : Runnable {
+        override fun run() {
+            checkSessionStatus()
+            mainHandler.postDelayed(this, 30_000)
+        }
+    }
 
     companion object {
         private const val SITE_URL = "https://rjsi.fr/"
-        private const val GOOGLE_CLIENT_ID =
-            "867441599934-1bo6jhf1hra7331sr1nou5via63ovrb.apps.googleusercontent.com"
-        private const val MICROSOFT_CLIENT_ID =
-            "71779533-e109-41c5-80a8-4f604f078d60"
-        private const val MICROSOFT_TENANT_ID =
-            "aa731ccd-5069-43d7-b98d-d74c70ce591b"
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -115,7 +115,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.39"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.40"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -134,13 +134,8 @@ class MainActivity : AppCompatActivity() {
                 val uri = request.url
                 val host = uri.host?.lowercase() ?: ""
                 if (host == "rjsi.fr" && uri.path?.endsWith("/logout.php") == true) {
-                    store.clear()
-                    loginMethod = null
                     credentialsApplied = false
                     authenticatedSession = false
-                    forceUnauthenticated = true
-                    CookieManager.getInstance().removeAllCookies(null)
-                    CookieManager.getInstance().flush()
                     binding.logoutButton.visibility = View.GONE
                     binding.titleBar.visibility = View.VISIBLE
                     binding.progressBar.visibility = View.VISIBLE
@@ -148,11 +143,10 @@ class MainActivity : AppCompatActivity() {
                     return false
                 }
                 if (isOAuthHost(host)) {
-                    rememberProvider(
+                    startAndroidOAuth(
                         if (host == "accounts.google.com" || host.endsWith(".google.com")) "google"
                         else "microsoft"
                     )
-                    launchCustomTab(uri)
                     return true
                 }
                 if (host == "github.com" || host.endsWith(".github.com") ||
@@ -174,16 +168,9 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 val host = URI(url).host?.lowercase() ?: ""
-                lastLoginPage = null
-                lastAuthenticated = null
                 if (host == "rjsi.fr" || host.endsWith(".rjsi.fr")) {
-                    forceUnauthenticated = false
-                    applyUnauthenticatedState()
-                    showLoginTitleBar()
+                    sessionCheckRunning = false
                     view.evaluateJavascript(appMenuInjectionScript(), null)
-                    binding.webView.postDelayed({
-                        checkSessionStatus()
-                    }, 700)
                 }
                 when {
                     host.contains("accounts.google.com") || host.endsWith(".google.com") ->
@@ -225,13 +212,7 @@ class MainActivity : AppCompatActivity() {
     private fun startSessionPolling() {
         if (sessionPollStarted) return
         sessionPollStarted = true
-        val runnable = object : Runnable {
-            override fun run() {
-                checkSessionStatus()
-                sessionHandler.postDelayed(this, 30_000)
-            }
-        }
-        sessionHandler.post(runnable)
+        mainHandler.post(sessionPoller)
     }
 
     private fun checkSessionStatus() {
@@ -276,6 +257,25 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+
+        @JavascriptInterface
+        fun oauthExchange(payload: String) {
+            runOnUiThread {
+                pendingOAuthVerifier = null
+                store.oauthVerifier = null
+                val result = runCatching { JSONObject(payload) }.getOrNull()
+                if (result?.optBoolean("authenticated") == true) {
+                    authenticatedSession = true
+                    binding.webView.loadUrl(SITE_URL)
+                    Toast.makeText(this@MainActivity, "Authentification terminée.", Toast.LENGTH_SHORT).show()
+                } else {
+                    authenticatedSession = false
+                    showLoginTitleBar()
+                    binding.webView.loadUrl(SITE_URL)
+                    Toast.makeText(this@MainActivity, "Échec du retour OAuth. Veuillez recommencer.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -297,13 +297,16 @@ class MainActivity : AppCompatActivity() {
         } ?: return
 
         rememberProvider(provider)
-        authenticatedSession = false
         credentialsApplied = false
-        applyUnauthenticatedState()
+        val verifier = pendingOAuthVerifier ?: store.oauthVerifier
+        if (verifier == null) {
+            applyUnauthenticatedState()
+            binding.webView.loadUrl(SITE_URL)
+            Toast.makeText(this, "Session OAuth indisponible. Recommencez la connexion.", Toast.LENGTH_LONG).show()
+            return
+        }
+        exchangeAndroidOAuth(verifier)
         binding.webView.loadUrl(SITE_URL)
-        binding.webView.postDelayed({ checkSessionStatus() }, 1200)
-        binding.webView.postDelayed({ checkSessionStatus() }, 3500)
-        Toast.makeText(this, "Authentification OAuth reçue.", Toast.LENGTH_SHORT).show()
     }
 
     private fun isAllowedHost(host: String): Boolean {
@@ -417,11 +420,17 @@ class MainActivity : AppCompatActivity() {
         popup.menu.add(0, 1, 0, "Paramètres")
         popup.menu.add(0, 2, 1, "À propos")
         popup.menu.add(0, 3, 2, "Supprimer le cache")
+        popup.menu.add(0, 4, 3, "Actualiser")
+        popup.menu.add(0, 5, 4, "Se connecter")
+        if (authenticatedSession) popup.menu.add(0, 6, 5, "Déconnexion")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> showSettings()
                 2 -> showAbout()
                 3 -> confirmClearCache()
+                4 -> binding.webView.reload()
+                5 -> showLoginChoice()
+                6 -> confirmLogout()
             }
             true
         }
@@ -439,36 +448,8 @@ class MainActivity : AppCompatActivity() {
             .setItems(choices) { _, selected ->
                 when (selected) {
                     0 -> showSettings()
-                    1 -> {
-                        rememberProvider("google")
-                        binding.webView.evaluateJavascript(
-                            """
-                            (() => {
-                              const items=[...document.querySelectorAll('button,a,[role=button]')];
-                              const item=items.find(el =>
-                                (el.textContent || '').toLowerCase().includes('google')
-                              );
-                              if(item) item.click();
-                            })();
-                            """.trimIndent(),
-                            null
-                        )
-                    }
-                    2 -> {
-                        rememberProvider("microsoft")
-                        binding.webView.evaluateJavascript(
-                            """
-                            (() => {
-                              const items=[...document.querySelectorAll('button,a,[role=button]')];
-                              const item=items.find(el =>
-                                (el.textContent || '').toLowerCase().includes('microsoft')
-                              );
-                              if(item) item.click();
-                            })();
-                            """.trimIndent(),
-                            null
-                        )
-                    }
+                    1 -> startAndroidOAuth("google")
+                    2 -> startAndroidOAuth("microsoft")
                 }
             }
             .setNegativeButton(R.string.cancel, null)
@@ -476,9 +457,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun confirmLogout() {
+        val forgetCredentials = CheckBox(this).apply {
+            text = "Oublier les identifiants enregistrés"
+            setPadding(dp(24), dp(16), dp(24), dp(8))
+        }
         AlertDialog.Builder(this, R.style.RjSiDialog)
             .setTitle(getString(R.string.logout))
             .setMessage("Se déconnecter du site RjSi ?")
+            .setView(forgetCredentials)
             .setPositiveButton(getString(R.string.logout)) { _, _ ->
                 binding.webView.evaluateJavascript(
                     """
@@ -494,8 +480,7 @@ class MainActivity : AppCompatActivity() {
                     """.trimIndent(),
                     null
                 )
-                authPromptShown = false
-                store.clear()
+                if (forgetCredentials.isChecked) store.clear()
                 CookieManager.getInstance().removeAllCookies(null)
                 CookieManager.getInstance().flush()
                 credentialsApplied = false
@@ -522,6 +507,51 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             startActivity(Intent(Intent.ACTION_VIEW, uri))
         }
+    }
+
+    private fun startAndroidOAuth(provider: String) {
+        if (provider != "google" && provider != "microsoft") return
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        val verifier = Base64.encodeToString(
+            bytes,
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        val challenge = Base64.encodeToString(
+            MessageDigest.getInstance("SHA-256")
+                .digest(verifier.toByteArray(Charsets.US_ASCII)),
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        pendingOAuthVerifier = verifier
+        store.oauthVerifier = verifier
+        rememberProvider(provider)
+        launchCustomTab(
+            Uri.parse(
+                "https://rjsi.fr/modules/Authentication/oauth_start.php" +
+                    "?provider=$provider&client=android&challenge=$challenge"
+            )
+        )
+    }
+
+    private fun exchangeAndroidOAuth(verifier: String) {
+        binding.webView.evaluateJavascript(
+            """
+            fetch('/api/session/oauth-android-exchange.php', {
+              method:'POST',
+              credentials:'same-origin',
+              cache:'no-store',
+              headers:{
+                'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8',
+                'Accept':'application/json'
+              },
+              body:new URLSearchParams({verifier:${JSONObject.quote(verifier)}})
+            })
+            .then(r => r.json())
+            .then(data => RjSiSessionStatus.oauthExchange(JSON.stringify(data)))
+            .catch(() => RjSiSessionStatus.oauthExchange(JSON.stringify({authenticated:false})));
+            """.trimIndent(),
+            null
+        )
     }
 
     private fun rememberProvider(provider: String) {
@@ -667,7 +697,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.39\nhttps://rjsi.fr"
+                    "Version 1.25.40\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -760,7 +790,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.39") > 0) {
+                    if (compareVersions(latest, "1.25.40") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
@@ -794,6 +824,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
+
+    override fun onDestroy() {
+        mainHandler.removeCallbacks(sessionPoller)
+        super.onDestroy()
+    }
 }
 
 data class Credentials(
@@ -803,19 +838,15 @@ data class Credentials(
 )
 
 class CredentialsStore(context: Context) {
-    private val prefs: SharedPreferences = try {
-        EncryptedSharedPreferences.create(
-            context,
-            "rjsi_secure_prefs",
-            MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build(),
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
-    } catch (_: Exception) {
-        context.getSharedPreferences("rjsi_fallback_prefs", Context.MODE_PRIVATE)
-    }
+    private val prefs: SharedPreferences = EncryptedSharedPreferences.create(
+        context,
+        "rjsi_secure_prefs",
+        MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build(),
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
 
     var credentials: Credentials?
         get() {
@@ -835,6 +866,10 @@ class CredentialsStore(context: Context) {
     var loginMethod: String?
         get() = prefs.getString("login_method", null)
         set(value) = prefs.edit().putString("login_method", value).apply()
+
+    var oauthVerifier: String?
+        get() = prefs.getString("oauth_verifier", null)
+        set(value) = prefs.edit().putString("oauth_verifier", value).apply()
 
     fun clear() {
         prefs.edit().clear().apply()
