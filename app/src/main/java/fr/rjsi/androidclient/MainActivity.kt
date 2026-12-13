@@ -115,7 +115,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.43"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.44"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -195,6 +195,7 @@ class MainActivity : AppCompatActivity() {
             mainHandler.post(sessionPoller)
         }
         binding.settingsButton.setOnClickListener { showGearMenu() }
+        binding.diagnosticButton.setOnClickListener { showDiagnostics() }
         binding.logoutButton.setOnClickListener { confirmLogout() }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -236,6 +237,7 @@ class MainActivity : AppCompatActivity() {
     private fun applyUnauthenticatedState() {
         authenticatedSession = false
         binding.logoutButton.visibility = View.GONE
+        binding.diagnosticButton.visibility = View.VISIBLE
         showLoginTitleBar()
     }
 
@@ -284,6 +286,7 @@ class MainActivity : AppCompatActivity() {
         if (authenticated) {
             authenticatedSession = true
             binding.logoutButton.visibility = View.VISIBLE
+            binding.diagnosticButton.visibility = View.GONE
             hideTitleBar()
             addDiagnostic("Session serveur: connectée")
         } else {
@@ -762,7 +765,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.43\nhttps://rjsi.fr"
+                    "Version 1.25.44\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -855,7 +858,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.43") > 0) {
+                    if (compareVersions(latest, "1.25.44") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
