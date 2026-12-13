@@ -250,7 +250,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showDiagnostics() {
         val cookies = CookieManager.getInstance().getCookie("https://rjsi.fr")
-        val text = buildString {
+        val diagnosticText = buildString {
             appendLine("RjSi Client 1.25.42")
             appendLine("URL: ${binding.webView.url ?: "-"}")
             appendLine("Session: ${if (authenticatedSession) "connectée" else "déconnectée"}")
@@ -267,7 +267,7 @@ class MainActivity : AppCompatActivity() {
             setTextIsSelectable(true)
             setTextColor(ContextCompat.getColor(context, R.color.rjsi_text))
             setPadding(dp(24), dp(20), dp(24), dp(20))
-            text = text
+            text = diagnosticText
         }
         scroll.addView(content)
         AlertDialog.Builder(this, R.style.RjSiDialog)
