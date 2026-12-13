@@ -109,7 +109,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.48"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.49"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -248,7 +248,7 @@ class MainActivity : AppCompatActivity() {
     private fun showDiagnostics() {
         val cookies = CookieManager.getInstance().getCookie("https://rjsi.fr")
         val diagnosticText = buildString {
-            appendLine("RjSi Client 1.25.48")
+            appendLine("RjSi Client 1.25.49")
             appendLine("URL: ${binding.webView.url ?: "-"}")
             appendLine("Session: ${if (authenticatedSession) "connectée" else "déconnectée"}")
             appendLine("Méthode: ${loginMethod ?: "aucune"}")
@@ -292,6 +292,11 @@ class MainActivity : AppCompatActivity() {
 
     inner class SessionStatusInterface {
         @JavascriptInterface
+        fun addDebug(message: String) {
+            runOnUiThread { addDiagnostic(message) }
+        }
+
+        @JavascriptInterface
         fun update(authenticated: Boolean) {
             runOnUiThread {
                 addDiagnostic(
@@ -304,10 +309,10 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun oauthExchange(payload: String) {
             runOnUiThread {
-                pendingOAuthVerifier = null
-                store.oauthVerifier = null
                 val result = runCatching { JSONObject(payload) }.getOrNull()
                 if (result?.optBoolean("authenticated") == true) {
+                    pendingOAuthVerifier = null
+                    store.oauthVerifier = null
                     authenticatedSession = true
                     addDiagnostic("OAuth exchange: succès")
                     binding.webView.loadUrl(SITE_URL)
@@ -347,6 +352,7 @@ class MainActivity : AppCompatActivity() {
         credentialsApplied = false
         val verifier = pendingOAuthVerifier ?: store.oauthVerifier
         if (verifier == null) {
+            addDiagnostic("Callback OAuth $provider sans verifier PKCE")
             addDiagnostic("Callback OAuth sans verifier PKCE")
             applyUnauthenticatedState()
             binding.webView.loadUrl(SITE_URL)
@@ -609,8 +615,17 @@ class MainActivity : AppCompatActivity() {
               },
               body:new URLSearchParams({verifier:${JSONObject.quote(verifier)}})
             })
-            .then(r => r.json())
-            .then(data => RjSiSessionStatus.oauthExchange(JSON.stringify(data)))
+            .then(async r => ({
+              status:r.status,
+              data: await r.text().then(text => {
+                try { return JSON.parse(text); }
+                catch (_) { return {authenticated:false, error:text.slice(0,300)}; }
+              })
+            }))
+            .then(({status,data}) => {
+              RjSiSessionStatus.addDebug('Échange OAuth HTTP ' + status);
+              RjSiSessionStatus.oauthExchange(JSON.stringify(data));
+            })
             .catch(() => RjSiSessionStatus.oauthExchange(JSON.stringify({authenticated:false})));
             """.trimIndent(),
             null
@@ -760,7 +775,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.48\nhttps://rjsi.fr"
+                    "Version 1.25.49\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -812,7 +827,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.48") > 0) {
+                    if (compareVersions(latest, "1.25.49") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
