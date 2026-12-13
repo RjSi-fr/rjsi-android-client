@@ -62,6 +62,7 @@ class MainActivity : AppCompatActivity() {
     private var authenticatedSession = false
     private var pendingOAuthVerifier: String? = null
     private var sessionCheckRunning = false
+    private val diagnostics = ArrayDeque<String>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val sessionPoller = object : Runnable {
         override fun run() {
@@ -114,7 +115,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.42"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.43"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -206,10 +207,12 @@ class MainActivity : AppCompatActivity() {
         binding.webView.loadUrl(SITE_URL)
         handleAuthRedirect(intent)
         applyUnauthenticatedState()
+        addDiagnostic("Application démarrée")
         mainHandler.post(sessionPoller)
     }
 
     private fun checkSessionStatus() {
+        addDiagnostic("Vérification session /api/session/status")
         binding.webView.evaluateJavascript(
             """
             (() => {
@@ -236,20 +239,68 @@ class MainActivity : AppCompatActivity() {
         showLoginTitleBar()
     }
 
+    private fun addDiagnostic(message: String) {
+        val stamp = java.text.SimpleDateFormat(
+            "HH:mm:ss",
+            java.util.Locale.FRANCE
+        ).format(java.util.Date())
+        diagnostics.addLast("$stamp  $message")
+        while (diagnostics.size > 100) diagnostics.removeFirst()
+    }
+
+    private fun showDiagnostics() {
+        val cookies = CookieManager.getInstance().getCookie("https://rjsi.fr")
+        val text = buildString {
+            appendLine("RjSi Client 1.25.42")
+            appendLine("URL: ${binding.webView.url ?: "-"}")
+            appendLine("Session: ${if (authenticatedSession) "connectée" else "déconnectée"}")
+            appendLine("Méthode: ${loginMethod ?: "aucune"}")
+            appendLine("OAuth verifier: ${if (store.oauthVerifier != null) "présent" else "absent"}")
+            appendLine("Cookies RjSi: ${if (!cookies.isNullOrBlank()) "présents" else "absents"}")
+            appendLine()
+            appendLine("Journal:")
+            if (diagnostics.isEmpty()) appendLine("Aucun événement")
+            else diagnostics.forEach { appendLine(it) }
+        }
+        val scroll = android.widget.ScrollView(this)
+        val content = TextView(this).apply {
+            setTextIsSelectable(true)
+            setTextColor(ContextCompat.getColor(context, R.color.rjsi_text))
+            setPadding(dp(24), dp(20), dp(24), dp(20))
+            text = text
+        }
+        scroll.addView(content)
+        AlertDialog.Builder(this, R.style.RjSiDialog)
+            .setTitle("Diagnostic RjSi")
+            .setView(scroll)
+            .setPositiveButton("Fermer", null)
+            .setNeutralButton("Effacer") { _, _ ->
+                diagnostics.clear()
+            }
+            .show()
+    }
+
     private fun applyServerSession(authenticated: Boolean) {
         if (authenticated) {
             authenticatedSession = true
             binding.logoutButton.visibility = View.VISIBLE
             hideTitleBar()
+            addDiagnostic("Session serveur: connectée")
         } else {
             applyUnauthenticatedState()
+            addDiagnostic("Session serveur: déconnectée")
         }
     }
 
     inner class SessionStatusInterface {
         @JavascriptInterface
         fun update(authenticated: Boolean) {
-            runOnUiThread { applyServerSession(authenticated) }
+            runOnUiThread {
+                addDiagnostic(
+                    "Réponse session: ${if (authenticated) "authenticated=true" else "authenticated=false"}"
+                )
+                applyServerSession(authenticated)
+            }
         }
 
         @JavascriptInterface
@@ -260,11 +311,13 @@ class MainActivity : AppCompatActivity() {
                 val result = runCatching { JSONObject(payload) }.getOrNull()
                 if (result?.optBoolean("authenticated") == true) {
                     authenticatedSession = true
+                    addDiagnostic("OAuth exchange: succès")
                     binding.webView.loadUrl(SITE_URL)
                     Toast.makeText(this@MainActivity, "Authentification terminée.", Toast.LENGTH_SHORT).show()
                     binding.webView.postDelayed({ checkSessionStatus() }, 700)
                 } else {
                     authenticatedSession = false
+                    addDiagnostic("OAuth exchange: échec")
                     showLoginTitleBar()
                     binding.webView.loadUrl(SITE_URL)
                     Toast.makeText(this@MainActivity, "Échec du retour OAuth. Veuillez recommencer.", Toast.LENGTH_LONG).show()
@@ -280,6 +333,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleAuthRedirect(intent: Intent) {
         val uri = intent.data ?: return
+        addDiagnostic("Callback OAuth reçu: ${uri.scheme}://${uri.host}${uri.path ?: ""}")
         val host = uri.host?.lowercase()
         val provider = when {
             host == "auth" &&
@@ -295,6 +349,7 @@ class MainActivity : AppCompatActivity() {
         credentialsApplied = false
         val verifier = pendingOAuthVerifier ?: store.oauthVerifier
         if (verifier == null) {
+            addDiagnostic("Callback OAuth sans verifier PKCE")
             applyUnauthenticatedState()
             binding.webView.loadUrl(SITE_URL)
             Toast.makeText(this, "Session OAuth indisponible. Recommencez la connexion.", Toast.LENGTH_LONG).show()
@@ -346,6 +401,11 @@ class MainActivity : AppCompatActivity() {
         fun openAbout() {
             runOnUiThread { showAbout() }
         }
+
+        @JavascriptInterface
+        fun openDiagnostics() {
+            runOnUiThread { showDiagnostics() }
+        }
     }
 
     private fun appMenuInjectionScript(): String = """
@@ -390,6 +450,13 @@ class MainActivity : AppCompatActivity() {
             '<i class="ri-information-line ri-22px me-3"></i>' +
             '<span class="align-middle">À propos</span></a>';
 
+          const diagnostic = document.createElement('li');
+          diagnostic.setAttribute('data-rjsi-app-menu', 'true');
+          diagnostic.innerHTML =
+            '<a class="dropdown-item waves-effect" href="javascript:RjSiAppMenu.openDiagnostics();">' +
+            '<i class="ri-bug-line ri-22px me-3"></i>' +
+            '<span class="align-middle">Diagnostic</span></a>';
+
           const logoutItem = [...menu.querySelectorAll('li')].find(li =>
             li.querySelector('a[href*="logout.php"]')
           );
@@ -398,6 +465,7 @@ class MainActivity : AppCompatActivity() {
           menu.insertBefore(about, logoutItem || null);
           menu.insertBefore(cache, logoutItem || null);
           menu.insertBefore(refresh, logoutItem || null);
+          menu.insertBefore(diagnostic, logoutItem || null);
           };
           inject();
           if (window.__rjsiAppMenuObserver) return;
@@ -416,6 +484,7 @@ class MainActivity : AppCompatActivity() {
         popup.menu.add(0, 3, 2, "Supprimer le cache")
         popup.menu.add(0, 4, 3, "Actualiser")
         popup.menu.add(0, 5, 4, "Se connecter")
+        popup.menu.add(0, 7, 6, "Diagnostic")
         if (authenticatedSession) popup.menu.add(0, 6, 5, "Déconnexion")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -425,6 +494,7 @@ class MainActivity : AppCompatActivity() {
                 4 -> binding.webView.reload()
                 5 -> showLoginChoice()
                 6 -> confirmLogout()
+                7 -> showDiagnostics()
             }
             true
         }
@@ -505,6 +575,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun startAndroidOAuth(provider: String) {
         if (provider != "google" && provider != "microsoft") return
+        addDiagnostic("Démarrage OAuth $provider")
         val bytes = ByteArray(32)
         SecureRandom().nextBytes(bytes)
         val verifier = Base64.encodeToString(
@@ -691,7 +762,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.42\nhttps://rjsi.fr"
+                    "Version 1.25.43\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -784,7 +855,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.42") > 0) {
+                    if (compareVersions(latest, "1.25.43") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
