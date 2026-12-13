@@ -10,6 +10,7 @@
         android:id="@+id/titleBar"
         android:layout_width="0dp"
         android:layout_height="56dp"
+        android:background="@color/rjsi_navy"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="10dp"

@@ -92,12 +92,6 @@ class MainActivity : AppCompatActivity() {
             binding.titleBar.layoutParams = titleBarLayout
             binding.titleBar.setPadding(dp(10), systemBars.top, dp(4), 0)
             binding.root.setPadding(0, 0, 0, systemBars.bottom)
-            binding.webView.layoutParams =
-                (binding.webView.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams).apply {
-                    topToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
-                    topToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
-                    topMargin = systemBars.top
-                }
             insets
         }
         store = CredentialsStore(this)
@@ -115,7 +109,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.47"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.48"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -254,7 +248,7 @@ class MainActivity : AppCompatActivity() {
     private fun showDiagnostics() {
         val cookies = CookieManager.getInstance().getCookie("https://rjsi.fr")
         val diagnosticText = buildString {
-            appendLine("RjSi Client 1.25.47")
+            appendLine("RjSi Client 1.25.48")
             appendLine("URL: ${binding.webView.url ?: "-"}")
             appendLine("Session: ${if (authenticatedSession) "connectée" else "déconnectée"}")
             appendLine("Méthode: ${loginMethod ?: "aucune"}")
@@ -292,7 +286,8 @@ class MainActivity : AppCompatActivity() {
             applyUnauthenticatedState()
             addDiagnostic("Session serveur: déconnectée")
         }
-        showLoginTitleBar()
+        binding.titleBar.visibility = View.VISIBLE
+        binding.progressBar.visibility = View.VISIBLE
     }
 
     inner class SessionStatusInterface {
@@ -765,7 +760,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.47\nhttps://rjsi.fr"
+                    "Version 1.25.48\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -778,27 +773,6 @@ class MainActivity : AppCompatActivity() {
         binding.titleBar.translationY = 0f
         binding.titleBar.alpha = 1f
         binding.progressBar.visibility = View.VISIBLE
-        if (titleBarNormalHeight == 0) titleBarNormalHeight = dp(56)
-
-        val titleLayout =
-            binding.titleBar.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-        titleLayout.height = titleBarNormalHeight
-        binding.titleBar.layoutParams = titleLayout
-
-        val constraints = androidx.constraintlayout.widget.ConstraintSet()
-        constraints.clone(binding.root)
-        constraints.connect(
-            binding.webView.id,
-            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP,
-            binding.progressBar.id,
-            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.BOTTOM
-        )
-        constraints.setMargin(
-            binding.webView.id,
-            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.TOP,
-            0
-        )
-        constraints.applyTo(binding.root)
     }
 
     private fun confirmClearCache() {
@@ -838,7 +812,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.47") > 0) {
+                    if (compareVersions(latest, "1.25.48") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
