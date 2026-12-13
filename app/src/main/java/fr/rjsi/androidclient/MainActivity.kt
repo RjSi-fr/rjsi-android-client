@@ -109,7 +109,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.49"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.50"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -248,7 +248,7 @@ class MainActivity : AppCompatActivity() {
     private fun showDiagnostics() {
         val cookies = CookieManager.getInstance().getCookie("https://rjsi.fr")
         val diagnosticText = buildString {
-            appendLine("RjSi Client 1.25.49")
+            appendLine("RjSi Client 1.25.50")
             appendLine("URL: ${binding.webView.url ?: "-"}")
             appendLine("Session: ${if (authenticatedSession) "connectée" else "déconnectée"}")
             appendLine("Méthode: ${loginMethod ?: "aucune"}")
@@ -315,15 +315,13 @@ class MainActivity : AppCompatActivity() {
                     store.oauthVerifier = null
                     authenticatedSession = true
                     addDiagnostic("OAuth exchange: succès")
-                    binding.webView.loadUrl(SITE_URL)
-                    Toast.makeText(this@MainActivity, "Authentification terminée.", Toast.LENGTH_SHORT).show()
-                    binding.webView.postDelayed({ checkSessionStatus() }, 700)
+                    binding.diagnosticButton.setOnClickListener { showDiagnostics() }
+                    checkSessionStatus()
                 } else {
                     authenticatedSession = false
                     addDiagnostic("OAuth exchange: échec")
                     showLoginTitleBar()
-                    binding.webView.loadUrl(SITE_URL)
-                    Toast.makeText(this@MainActivity, "Échec du retour OAuth. Veuillez recommencer.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "OAuth non confirmé par le serveur.", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -775,7 +773,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.49\nhttps://rjsi.fr"
+                    "Version 1.25.50\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -827,7 +825,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.49") > 0) {
+                    if (compareVersions(latest, "1.25.50") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
