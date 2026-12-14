@@ -109,7 +109,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.50"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.51"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -248,7 +248,7 @@ class MainActivity : AppCompatActivity() {
     private fun showDiagnostics() {
         val cookies = CookieManager.getInstance().getCookie("https://rjsi.fr")
         val diagnosticText = buildString {
-            appendLine("RjSi Client 1.25.50")
+            appendLine("RjSi Client 1.25.51")
             appendLine("URL: ${binding.webView.url ?: "-"}")
             appendLine("Session: ${if (authenticatedSession) "connectée" else "déconnectée"}")
             appendLine("Méthode: ${loginMethod ?: "aucune"}")
@@ -310,6 +310,9 @@ class MainActivity : AppCompatActivity() {
         fun oauthExchange(payload: String) {
             runOnUiThread {
                 val result = runCatching { JSONObject(payload) }.getOrNull()
+                val exchangeError = result?.optString("error")
+                    ?.takeIf { it.isNotBlank() } ?: "aucune erreur JSON"
+                addDiagnostic("OAuth exchange réponse: $exchangeError")
                 if (result?.optBoolean("authenticated") == true) {
                     pendingOAuthVerifier = null
                     store.oauthVerifier = null
@@ -336,7 +339,19 @@ class MainActivity : AppCompatActivity() {
         val uri = intent.data ?: return
         addDiagnostic("Callback OAuth reçu: ${uri.scheme}://${uri.host}${uri.path ?: ""}")
         val host = uri.host?.lowercase()
+        val callbackStatus = uri.getQueryParameter("status")?.lowercase()
+        if (callbackStatus == "error" || callbackStatus == "failure" || callbackStatus == "failed") {
+            pendingOAuthVerifier = null
+            store.oauthVerifier = null
+            addDiagnostic("Callback OAuth refusé ou annulé")
+            applyUnauthenticatedState()
+            binding.webView.loadUrl(SITE_URL)
+            Toast.makeText(this, "Connexion OAuth annulée ou refusée.", Toast.LENGTH_LONG).show()
+            return
+        }
         val provider = when {
+            uri.getQueryParameter("provider") == "google" -> "google"
+            uri.getQueryParameter("provider") == "microsoft" -> "microsoft"
             host == "auth" &&
                 uri.pathSegments.firstOrNull()?.lowercase() == "google" -> "google"
             host == "auth" &&
@@ -773,7 +788,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.50\nhttps://rjsi.fr"
+                    "Version 1.25.51\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -825,7 +840,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.50") > 0) {
+                    if (compareVersions(latest, "1.25.51") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
