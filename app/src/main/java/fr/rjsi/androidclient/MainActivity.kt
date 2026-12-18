@@ -109,7 +109,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.54"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.55"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -248,7 +248,7 @@ class MainActivity : AppCompatActivity() {
     private fun showDiagnostics() {
         val cookies = CookieManager.getInstance().getCookie("https://rjsi.fr")
         val diagnosticText = buildString {
-            appendLine("RjSi Client 1.25.54")
+            appendLine("RjSi Client 1.25.55")
             appendLine("URL: ${binding.webView.url ?: "-"}")
             appendLine("Session: ${if (authenticatedSession) "connectée" else "déconnectée"}")
             appendLine("Méthode: ${loginMethod ?: "aucune"}")
@@ -620,36 +620,80 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun exchangeAndroidOAuth(verifier: String) {
-        binding.webView.evaluateJavascript(
-            """
-            fetch('https://rjsi.fr/api/session/oauth-android-exchange.php', {
-              method:'POST',
-              credentials:'same-origin',
-              cache:'no-store',
-              headers:{
-                'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8',
-                'Accept':'application/json'
-              },
-              body:new URLSearchParams({verifier:${JSONObject.quote(verifier)}})
-            })
-            .then(async r => ({
-              status:r.status,
-              data: await r.text().then(text => {
-                try { return JSON.parse(text); }
-                catch (_) { return {authenticated:false, error:text.slice(0,300)}; }
-              })
-            }))
-            .then(({status,data}) => {
-              RjSiSessionStatus.addDebug('Échange OAuth HTTP ' + status);
-              RjSiSessionStatus.addDebug(
-                'OAuth exchange erreur: ' + (data.error || 'aucune erreur JSON')
-              );
-              RjSiSessionStatus.oauthExchange(JSON.stringify(data));
-            })
-            .catch(() => RjSiSessionStatus.oauthExchange(JSON.stringify({authenticated:false})));
-            """.trimIndent(),
-            null
-        )
+        Thread {
+            try {
+                val url = URL("https://rjsi.fr/api/session/oauth-android-exchange.php")
+                val connection = url.openConnection() as HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 10000
+                connection.readTimeout = 10000
+                connection.instanceFollowRedirects = true
+                connection.doInput = true
+                connection.doOutput = true
+                connection.setRequestProperty("Accept", "application/json")
+                connection.setRequestProperty(
+                    "Content-Type",
+                    "application/x-www-form-urlencoded;charset=UTF-8"
+                )
+
+                val webCookie = CookieManager.getInstance().getCookie(url.toString())
+                if (!webCookie.isNullOrBlank()) {
+                    connection.setRequestProperty("Cookie", webCookie)
+                }
+
+                val body = "verifier=${java.net.URLEncoder.encode(verifier, "UTF-8")}"
+                connection.outputStream.bufferedWriter(Charsets.UTF_8).use {
+                    it.write(body)
+                }
+
+                val status = connection.responseCode
+                val stream =
+                    if (status in 200..299) connection.inputStream else connection.errorStream
+                val text = stream?.bufferedReader()?.use { it.readText() }
+                    ?: ""
+
+                val setCookies = connection.headerFields.entries
+                    .filter { it.key?.equals("Set-Cookie", true) == true }
+                    .flatMap { it.value }
+                setCookies.forEach { cookie ->
+                    val first = cookie.substringBefore(';')
+                    CookieManager.getInstance().setCookie(
+                        "https://rjsi.fr",
+                        first
+                    )
+                }
+                CookieManager.getInstance().flush()
+
+                val result = runCatching { JSONObject(text) }.getOrElse {
+                    JSONObject()
+                        .put("authenticated", false)
+                        .put("error", text.take(300).ifBlank { "Réponse JSON invalide" })
+                }
+
+                runOnUiThread {
+                    addDiagnostic("Échange OAuth HTTP $status")
+                    val error = result.optString("error")
+                        .takeIf { it.isNotBlank() } ?: "aucune erreur JSON"
+                    addDiagnostic("OAuth exchange erreur: $error")
+                    val payload = result.toString()
+                    runCatching {
+                        binding.webView.evaluateJavascript(
+                            "RjSiSessionStatus.oauthExchange(${JSONObject.quote(payload)})",
+                            null
+                        )
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    addDiagnostic("Échange OAuth erreur réseau: ${error.message ?: error.javaClass.simpleName}")
+                    binding.webView.evaluateJavascript(
+                        "RjSiSessionStatus.oauthExchange('{\"authenticated\":false}')",
+                        null
+                    )
+                }
+            }
+        }.start()
+    }
     }
 
     private fun rememberProvider(provider: String) {
@@ -795,7 +839,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.54\nhttps://rjsi.fr"
+                    "Version 1.25.55\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -847,7 +891,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.54") > 0) {
+                    if (compareVersions(latest, "1.25.55") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
