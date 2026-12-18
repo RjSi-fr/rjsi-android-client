@@ -694,7 +694,6 @@ class MainActivity : AppCompatActivity() {
             }
         }.start()
     }
-    }
 
     private fun rememberProvider(provider: String) {
         loginMethod = provider
