@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "fr.rjsi.androidclient"
+    namespace = "com.rjsi.client"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "fr.rjsi.androidclient"
+        applicationId = "com.rjsi.client"
         minSdk = 26
         targetSdk = 35
-        versionCode = 64
-        versionName = "1.25.64"
+        versionCode = 65
+        versionName = "1.25.65"
     }
 
     buildTypes {
