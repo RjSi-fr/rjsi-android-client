@@ -109,7 +109,7 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             builtInZoomControls = true
             displayZoomControls = false
-            userAgentString = "$userAgentString RjSiAndroid/1.25.61"
+            userAgentString = "$userAgentString RjSiAndroid/1.25.62"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         binding.webView.isVerticalScrollBarEnabled = true
@@ -251,7 +251,7 @@ class MainActivity : AppCompatActivity() {
     private fun showDiagnostics() {
         val cookies = CookieManager.getInstance().getCookie("https://rjsi.fr")
         val diagnosticText = buildString {
-            appendLine("RjSi Client 1.25.61")
+            appendLine("RjSi Client 1.25.62")
             appendLine("URL: ${binding.webView.url ?: "-"}")
             appendLine("Session: ${if (authenticatedSession) "connectée" else "déconnectée"}")
             appendLine("Méthode: ${loginMethod ?: "aucune"}")
@@ -285,14 +285,18 @@ class MainActivity : AppCompatActivity() {
             authenticatedSession = true
             binding.logoutButton.visibility = View.VISIBLE
             addDiagnostic("Session serveur: connectée")
-            binding.titleBar.visibility = View.VISIBLE
-            binding.webView.reload()
+            binding.titleBar.visibility = View.GONE
+            binding.progressBar.visibility = View.GONE
+            binding.webView.layoutParams =
+                (binding.webView.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams).apply {
+                    topToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                    topToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
+                    topMargin = titleBarSystemTop
+                }
         } else {
             applyUnauthenticatedState()
             addDiagnostic("Session serveur: déconnectée")
         }
-        binding.titleBar.visibility = View.VISIBLE
-        binding.progressBar.visibility = View.VISIBLE
     }
 
     inner class SessionStatusInterface {
@@ -849,7 +853,7 @@ class MainActivity : AppCompatActivity() {
                 "Application mobile dédiée à l'application web RjSi.\n\n" +
                     "Elle ouvre rjsi.fr dans un navigateur Android sécurisé " +
                     "et protège les identifiants dans le stockage chiffré Android.\n\n" +
-                    "Version 1.25.61\nhttps://rjsi.fr"
+                    "Version 1.25.62\nhttps://rjsi.fr"
             )
             .setNeutralButton("Vérifier les mises à jour") { _, _ -> checkForUpdate() }
             .setPositiveButton(R.string.close, null)
@@ -901,7 +905,7 @@ class MainActivity : AppCompatActivity() {
                 val latest = release.optString("tag_name").removePrefix("v")
                 val url = release.optString("html_url")
                 runOnUiThread {
-                    if (compareVersions(latest, "1.25.61") > 0) {
+                    if (compareVersions(latest, "1.25.62") > 0) {
                         AlertDialog.Builder(this, R.style.RjSiDialog)
                             .setTitle("Mise à jour disponible")
                             .setMessage("La version $latest est disponible.")
