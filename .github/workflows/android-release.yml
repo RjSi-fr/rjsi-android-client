@@ -28,6 +28,22 @@ jobs:
       - name: Build installable APK
         run: ./gradlew assembleDebug
 
+      - name: Build Play Store AAB
+        run: ./gradlew bundleRelease
+
+      - name: Sign Play Store AAB
+        run: |
+          aab="app/build/outputs/bundle/release/app-release.aab"
+          signed_aab="app/build/outputs/bundle/release/RjSi-Client-${GITHUB_REF_NAME#v}.aab"
+          jarsigner \
+            -keystore "signing/rjsi-debug.keystore" \
+            -storepass rjsiandroid \
+            -keypass rjsiandroid \
+            -signedjar "$signed_aab" \
+            "$aab" \
+            rjsi-debug
+          echo "SIGNED_AAB=$signed_aab" >> "$GITHUB_ENV"
+
       - name: Sign APK explicitly
         run: |
           apk="app/build/outputs/apk/debug/app-debug.apk"
@@ -52,23 +68,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           source_apk="app/build/outputs/apk/debug/app-debug.apk"
+          source_aab="$SIGNED_AAB"
           release_name="${GITHUB_REF_NAME#v}"
           apk_name="RjSi-Client-${release_name}.apk"
+          aab_name="RjSi-Client-${release_name}.aab"
+          cp "$source_aab" "$aab_name"
           cp "$source_apk" "$apk_name"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$apk_name" --clobber
+            gh release upload "$GITHUB_REF_NAME" "$aab_name" --clobber
             gh release edit "$GITHUB_REF_NAME" \
               --title "RjSi Client ${release_name}"
             gh api "repos/$GITHUB_REPOSITORY/releases" \
               --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .assets[].id" |
               while read -r asset_id; do
                 asset_name="$(gh api "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" --jq '.name')"
-                if [ "$asset_name" != "$apk_name" ]; then
+                if [ "$asset_name" != "$apk_name" ] && [ "$asset_name" != "$aab_name" ]; then
                   gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
                 fi
               done
           else
-            gh release create "$GITHUB_REF_NAME" "$apk_name" \
+            gh release create "$GITHUB_REF_NAME" "$apk_name" "$aab_name" \
               --title "RjSi Client ${release_name}" \
               --generate-notes
           fi
