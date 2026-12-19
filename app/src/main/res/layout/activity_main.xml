@@ -56,14 +56,6 @@
             android:src="@drawable/ic_settings" />
 
         <ImageButton
-            android:id="@+id/diagnosticButton"
-            style="?android:borderlessButtonStyle"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:contentDescription="@string/diagnostic"
-            android:src="@drawable/ic_bug" />
-
-        <ImageButton
             android:id="@+id/logoutButton"
             style="?android:borderlessButtonStyle"
             android:layout_width="48dp"
